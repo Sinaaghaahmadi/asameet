@@ -34,7 +34,7 @@ function clientKey(req: NextRequest): string {
 }
 
 /**
- * Login (default) or signup (`mode: "signup"`). Sets the session cookie and
+ * Sign in to a provisioned account. Sets the session cookie and
  * remembers the token in the multi-account list (Asatalk lets one browser
  * hold several accounts, Telegram-style).
  */
@@ -51,15 +51,8 @@ export async function POST(req: NextRequest) {
       throw new ApiError("bad_request", 400);
     }
     const ua = userAgentOf(req);
-    const data =
-      body.mode === "signup"
-        ? await rpc<AuthResult>("api_signup", {
-            p_username: body.username,
-            p_password: body.password,
-            p_display_name: body.displayName ?? body.username,
-            p_user_agent: ua,
-          })
-        : await rpc<AuthResult>("api_login", {
+    if (body.mode === "signup") throw new ApiError("invite_required", 403);
+    const data = await rpc<AuthResult>("api_login", {
             p_username: body.username,
             p_password: body.password,
             p_client: clientKey(req),
