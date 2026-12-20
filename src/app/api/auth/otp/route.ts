@@ -13,14 +13,7 @@ import {
 } from "@/lib/server/api";
 import type { User } from "@/lib/types";
 
-/**
- * Phone / email sign-in with a one-time code.
- *
- * Delivery: when ASATALK_OTP_WEBHOOK_URL is set, the code is POSTed there
- * (`{ identifier, kind, code }`) for an SMS / email provider to send. Without
- * a provider the code is returned to the client as `demoCode` so the flow
- * stays usable on preview deployments — set the webhook before launch.
- */
+// Only invited identifiers can request or verify a code.
 function clientKey(req: NextRequest): string {
   const ip =
     req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
@@ -54,6 +47,9 @@ export async function POST(req: NextRequest) {
     if (!body?.identifier) throw new ApiError("bad_request", 400);
     const identifier = normalize(body.identifier);
 
+    const invited = (process.env.ASATALK_PILOT_INVITES ?? "")
+      .split(",").map(normalize).filter(Boolean);
+    if (!invited.includes(identifier)) throw new ApiError("invite_required", 403);
     if (!body.code) {
       const data = await rpc<{
         kind: "phone" | "email";
@@ -85,12 +81,13 @@ export async function POST(req: NextRequest) {
         }).catch(() => null);
         delivered = !!res?.ok;
       }
+      if (!delivered) throw new ApiError("delivery_unavailable", 503);
       return NextResponse.json({
         kind: data.kind,
         known: data.known,
         ttl: data.ttl,
         identifier,
-        ...(delivered ? {} : { demoCode: data.code }),
+
       });
     }
 
