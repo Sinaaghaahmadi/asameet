@@ -37,13 +37,17 @@ type Step =
 
 const LANG_STORAGE = "asatalk-lang-chosen";
 
+function asciiDigits(value: string) {
+  return value
+    .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
+}
+
 function detectKind(v: string): "phone" | "email" | null {
   const s = v.trim();
   if (!s) return null;
   if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s)) return "email";
-  const digits = s
-    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
-    .replace(/[\s()+-]/g, "");
+  const digits = asciiDigits(s).replace(/[\s()+-]/g, "");
   if (/^\d{10,15}$/.test(digits)) return "phone";
   return null;
 }
@@ -71,7 +75,7 @@ export function Onboarding({
   });
   const [identifier, setIdentifier] = useState("");
   const [kind, setKind] = useState<"phone" | "email" | null>(null);
-  const [demoCode, setDemoCode] = useState<string | null>(null);
+  const [deliveryError, setDeliveryError] = useState("");
   const [ttl, setTtl] = useState(0);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -92,19 +96,39 @@ export function Onboarding({
     toast.error(msg === key ? t("talk.errors.generic") : msg);
   }
 
+  const deliveryAlert = deliveryError && (
+    <p role="alert" className="mt-3 rounded-2xl bg-talk-soft px-4 py-3 text-center text-sm leading-6 text-talk-fg">
+      {deliveryError}
+    </p>
+  );
+
   /* ---------- OTP request / verify ---------- */
   async function requestCode() {
-    if (!detectKind(identifier)) return;
+    if (busy || !detectKind(identifier)) return;
+    setDeliveryError("");
     setBusy(true);
     try {
       const res = await talkApi.otpRequest(identifier);
+      if ("demoCode" in res && res.demoCode) {
+        throw new TalkApiError("otp_unavailable", 503);
+      }
       setKind(res.kind);
-      setDemoCode(res.demoCode ?? null);
       setTtl(Math.min(res.ttl ?? 120, 120));
       setCode("");
       setStep("otp");
     } catch (e) {
-      fail(e);
+      if (locale !== "fa" || !(e instanceof TalkApiError)) {
+        fail(e);
+      } else if (e.status === 403 || e.code === "invite_required") {
+        setDeliveryError("برای ورود، از مدیر تیم بخواهید دعوت‌نامه‌تان را بررسی کند.");
+      } else if (e.status === 429) {
+        setDeliveryError("تعداد درخواست‌ها زیاد است. کمی صبر کنید و دوباره تلاش کنید.");
+      } else if (e.status >= 500 || e.code === "otp_unavailable") {
+        const channel = detectKind(identifier) === "email" ? "ایمیل" : "پیامک";
+        setDeliveryError(`ارسال کد با ${channel} فعلاً در دسترس نیست. کمی بعد دوباره تلاش کنید یا با نام کاربری و رمز عبور وارد شوید.`);
+      } else {
+        fail(e);
+      }
     } finally {
       setBusy(false);
     }
@@ -326,7 +350,9 @@ export function Onboarding({
                 {t("talk.onboard.signinTitle")}
               </h1>
               <p className="tg-muted text-body mx-auto mt-1 max-w-xs text-center leading-6">
-                {t("talk.onboard.signinSub")}
+                {locale === "fa"
+                  ? "ورود با دعوت مدیر تیم است. شماره موبایل یا ایمیلی را وارد کنید که با آن دعوت شده‌اید."
+                  : t("talk.onboard.signinSub")}
               </p>
               <div className="mt-6 flex items-stretch gap-2" dir="ltr">
                 <span
@@ -339,9 +365,14 @@ export function Onboarding({
                 </span>
                 <input
                   value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
+                  disabled={busy}
+                  aria-label={t("talk.onboard.identifier")}
+                  onChange={(e) => {
+                    setDeliveryError("");
+                    setIdentifier(asciiDigits(e.target.value));
+                  }}
                   placeholder={t("talk.onboard.identifier")}
-                  className="tg-input h-[52px] flex-1 text-left text-[16px]"
+                  className="tg-input h-[52px] min-w-0 flex-1 text-left text-[16px]"
                   inputMode="email"
                   autoComplete="username"
                   autoFocus
@@ -368,6 +399,7 @@ export function Onboarding({
                 {busy ? <Loader2 className="size-4 animate-spin" /> : null}
                 {t("talk.onboard.getCode")}
               </GBtn>
+              {deliveryAlert}
               <div className="my-5 flex items-center gap-3 text-[12px]">
                 <span className="bg-talk-line h-px flex-1" />
                 <span className="tg-muted">{t("talk.onboard.or")}</span>
@@ -384,6 +416,7 @@ export function Onboarding({
               <GBtn
                 size="lg"
                 className="mt-2 h-[48px] w-full"
+                type="button"
                 onClick={() => setStep("password")}
               >
                 <KeyRound className="size-4" /> {t("talk.onboard.password")}
@@ -417,6 +450,7 @@ export function Onboarding({
               </h1>
               <div className="mt-6 grid gap-3">
                 <input
+                  aria-label={t("talk.onboarding.username")}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder={t("talk.onboarding.username")}
@@ -427,6 +461,7 @@ export function Onboarding({
                 />
                 <input
                   type="password"
+                  aria-label={t("talk.onboarding.password")}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={t("talk.onboarding.password")}
@@ -467,17 +502,6 @@ export function Onboarding({
                   {t("talk.onboard.change")}
                 </button>
               </p>
-              {demoCode && (
-                <button
-                  type="button"
-                  className="tg-glass mx-auto mt-3 rounded-full px-4 py-1.5 text-[12px] font-bold"
-                  onClick={() => setCode(demoCode)}
-                  dir="ltr"
-                >
-                  {t("talk.onboard.demoCode")}:{" "}
-                  <span className="text-talk tracking-[0.3em]">{demoCode}</span>
-                </button>
-              )}
               {/* The boxes are decoration over one real input, so the code
                   is typed on the device keyboard and SMS autofill works. */}
               <motion.label
@@ -491,14 +515,14 @@ export function Onboarding({
                   className="absolute inset-0 z-10 h-full w-full cursor-text opacity-0"
                   type="text"
                   inputMode="numeric"
-                  pattern="[0-9]*"
+                  pattern="[0-9۰-۹٠-٩]*"
                   autoComplete="one-time-code"
                   autoFocus
                   maxLength={6}
                   value={code}
                   disabled={busy}
                   onChange={(e) => {
-                    const v = e.target.value.replace(/\D/g, "").slice(0, 6);
+                    const v = asciiDigits(e.target.value).replace(/\D/g, "").slice(0, 6);
                     setCode(v);
                     if (v.length === 6) void verify(v);
                   }}
@@ -533,12 +557,14 @@ export function Onboarding({
                   <button
                     type="button"
                     className="text-talk font-semibold"
+                    disabled={busy}
                     onClick={() => void requestCode()}
                   >
                     {t("talk.onboard.resend")}
                   </button>
                 )}
               </p>
+              {deliveryAlert}
               {busy && (
                 <Loader2 className="text-talk mx-auto mt-2 size-5 animate-spin" />
               )}
