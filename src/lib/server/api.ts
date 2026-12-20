@@ -1,23 +1,9 @@
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 
-/**
- * Server-side bridge to the Asameet database (Supabase Postgres).
- *
- * All data access goes through `public.api_*` SECURITY DEFINER functions,
- * which authenticate every call with an opaque session token; the anon key
- * below can do nothing except invoke them, which is why it is safe to keep
- * in the repository. Override via env only to point at a different project.
- */
-
-const SUPABASE_URL =
-  process.env.ASATALK_SUPABASE_URL ??
-  process.env.ASAMEET_SUPABASE_URL ??
-  "https://gqrmsybhjibhhfzfthfh.supabase.co";
-const SUPABASE_ANON_KEY =
-  process.env.ASATALK_SUPABASE_ANON_KEY ??
-  process.env.ASAMEET_SUPABASE_ANON_KEY ??
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdxcm1zeWJoamliaGhmemZ0aGZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgxNTY0NjQsImV4cCI6MjEwMzczMjQ2NH0.GlO0xnos-Q7klm9O73DZpXn89POPssWF3a1svOL5Wqk";
+// Only the dedicated pilot database may receive application data.
+const SUPABASE_URL = process.env.ASATALK_SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.ASATALK_SUPABASE_ANON_KEY;
 
 export const SESSION_COOKIE = "asameet_session";
 /** Asatalk multi-account: every signed-in token, "|"-separated, httpOnly. */
@@ -55,6 +41,9 @@ export async function rpc<T>(
   fn: string,
   params: Record<string, unknown>,
 ): Promise<T> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new ApiError("pilot_unavailable", 503);
+  }
   let res: Response;
   try {
     res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
