@@ -44,13 +44,19 @@ export async function POST(req: NextRequest) {
       code?: string;
       displayName?: string;
     } | null;
-    if (!body?.identifier) throw new ApiError("bad_request", 400);
+    if (typeof body?.identifier !== "string" || !body.identifier.trim() ||
+        (body.code !== undefined && (typeof body.code !== "string" || !/^\d{6}$/.test(body.code)))) throw new ApiError("bad_request", 400);
     const identifier = normalize(body.identifier);
 
     const invited = (process.env.ASATALK_PILOT_INVITES ?? "")
       .split(",").map(normalize).filter(Boolean);
     if (!invited.includes(identifier)) throw new ApiError("invite_required", 403);
     if (!body.code) {
+      const webhook = process.env.ASATALK_OTP_WEBHOOK_URL;
+      if (!webhook || !URL.canParse(webhook)) throw new ApiError("delivery_unavailable", 503);
+      const endpoint = new URL(webhook);
+      if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password)
+        throw new ApiError("delivery_unavailable", 503);
       const data = await rpc<{
         kind: "phone" | "email";
         code: string;
@@ -60,34 +66,24 @@ export async function POST(req: NextRequest) {
         p_identifier: identifier,
         p_client: clientKey(req),
       });
-      const webhook = process.env.ASATALK_OTP_WEBHOOK_URL;
-      let delivered = false;
-      if (webhook) {
-        const res = await fetch(webhook, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(process.env.ASATALK_OTP_WEBHOOK_TOKEN
-              ? {
-                  Authorization: `Bearer ${process.env.ASATALK_OTP_WEBHOOK_TOKEN}`,
-                }
-              : {}),
-          },
-          body: JSON.stringify({
-            identifier,
-            kind: data.kind,
-            code: data.code,
-          }),
-        }).catch(() => null);
-        delivered = !!res?.ok;
-      }
-      if (!delivered) throw new ApiError("delivery_unavailable", 503);
+      const res = await fetch(endpoint, {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(8000),
+        headers: {
+          "Content-Type": "application/json",
+          ...(process.env.ASATALK_OTP_WEBHOOK_TOKEN
+            ? { Authorization: `Bearer ${process.env.ASATALK_OTP_WEBHOOK_TOKEN}` }
+            : {}),
+        },
+        body: JSON.stringify({ identifier, kind: data.kind, code: data.code }),
+      }).catch(() => null);
+      if (!res?.ok) throw new ApiError("delivery_unavailable", 503);
       return NextResponse.json({
         kind: data.kind,
         known: data.known,
         ttl: data.ttl,
         identifier,
-
       });
     }
 

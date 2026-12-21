@@ -1,4 +1,3 @@
-import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   ApiError,
@@ -11,73 +10,14 @@ import {
   requireToken,
   rpc,
   sessionToken,
-  userAgentOf,
-  MAX_ACCOUNTS,
 } from "@/lib/server/api";
 import type { User } from "@/lib/types";
 
-interface AuthResult {
-  user: User;
-  token: string;
-}
-
-/**
- * Opaque per-client key for the login rate limit, so a stranger hammering a
- * username only locks out their own address, not the account's owner.
- */
-function clientKey(req: NextRequest): string {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-    req.headers.get("x-real-ip") ||
-    "unknown";
-  return createHash("sha256").update(ip).digest("hex").slice(0, 32);
-}
-
-/**
- * Sign in to a provisioned account. Sets the session cookie and
- * remembers the token in the multi-account list (Asatalk lets one browser
- * hold several accounts, Telegram-style).
- */
+// The pilot only provisions accounts through invited OTP identifiers.
 export async function POST(req: NextRequest) {
   try {
     assertSameOrigin(req);
-    const body = (await req.json().catch(() => null)) as {
-      mode?: string;
-      username?: string;
-      password?: string;
-      displayName?: string;
-    } | null;
-    if (!body?.username || typeof body.password !== "string") {
-      throw new ApiError("bad_request", 400);
-    }
-    const ua = userAgentOf(req);
-    if (body.mode === "signup") throw new ApiError("invite_required", 403);
-    const data = await rpc<AuthResult>("api_login", {
-            p_username: body.username,
-            p_password: body.password,
-            p_client: clientKey(req),
-            p_user_agent: ua,
-          });
-
-    // Replace an older session of the same account instead of stacking them.
-    const existing = await accountTokens();
-    const others: string[] = [];
-    for (const t of existing) {
-      if (t === data.token) continue;
-      const who = await rpc<{ user: User }>("api_me", { p_token: t }).catch(
-        () => null,
-      );
-      if (who && who.user.id !== data.user.id) others.push(t);
-    }
-    if (others.length >= MAX_ACCOUNTS)
-      throw new ApiError("too_many_accounts", 409);
-
-    // The token travels only in the httpOnly cookie, never in the body.
-    const res = attachSession(
-      NextResponse.json({ user: data.user }),
-      data.token,
-    );
-    return attachAccounts(res, [data.token, ...others]);
+    throw new ApiError("invite_required", 403);
   } catch (e) {
     return errorResponse(e);
   }

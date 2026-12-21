@@ -2,7 +2,7 @@
 
 /**
  * Asatalk onboarding, per the mobile design hand-off:
- * language → splash → sign-in (phone / email, username+password, or a QR
+ * language → splash → sign-in (phone / email, or a QR
  * approved on a device that is already signed in) → OTP → profile (name,
  * username, avatar) → notification permission.
  */
@@ -14,7 +14,6 @@ import {
   Bell,
   Camera,
   Check,
-  KeyRound,
   Loader2,
   QrCode,
   RefreshCw,
@@ -33,7 +32,7 @@ import { Mascot } from "./mascots";
 import { TalkPortal } from "./portal";
 
 type Step =
-  "lang" | "splash" | "signin" | "password" | "otp" | "qr" | "profile" | "perm";
+  "lang" | "splash" | "signin" | "otp" | "qr" | "profile" | "perm";
 
 const LANG_STORAGE = "asatalk-lang-chosen";
 
@@ -80,8 +79,6 @@ export function Onboarding({
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [shake, setShake] = useState(false);
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
   const [profileName, setProfileName] = useState("");
   const [profileUsername, setProfileUsername] = useState("");
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -164,18 +161,6 @@ export function Onboarding({
     }
   }
 
-  async function submitPassword() {
-    if (!username.trim() || !password) return;
-    setBusy(true);
-    try {
-      const { user } = await talkApi.login(username.trim(), password);
-      finish(user);
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function saveProfile() {
     if (!profileName.trim()) return;
@@ -413,14 +398,6 @@ export function Onboarding({
               >
                 <QrCode className="size-4" /> {t("talk.onboard.qr")}
               </GBtn>
-              <GBtn
-                size="lg"
-                className="mt-2 h-[48px] w-full"
-                type="button"
-                onClick={() => setStep("password")}
-              >
-                <KeyRound className="size-4" /> {t("talk.onboard.password")}
-              </GBtn>
               <p className="tg-muted text-caption mt-auto pt-6 pb-8 text-center leading-5">
                 {t("talk.onboard.terms")}
               </p>
@@ -429,57 +406,6 @@ export function Onboarding({
                   onClick={() => (onCancel ? onCancel() : setStep("splash"))}
                 />
               )}
-            </form>
-          </Screen>
-        )}
-
-        {/* 3b · username + password fallback */}
-        {step === "password" && (
-          <Screen key="password">
-            <form
-              className="flex flex-1 flex-col px-6 pt-10"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submitPassword();
-              }}
-            >
-              <BackBtn onClick={() => setStep("signin")} />
-              <Mascot pose="lock" size={120} className="mx-auto" />
-              <h1 className="text-heading mt-2 text-center font-black">
-                {t("talk.onboard.password")}
-              </h1>
-              <div className="mt-6 grid gap-3">
-                <input
-                  aria-label={t("talk.onboarding.username")}
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder={t("talk.onboarding.username")}
-                  className="tg-input h-[52px] text-left"
-                  dir="ltr"
-                  autoComplete="username"
-                  autoFocus
-                />
-                <input
-                  type="password"
-                  aria-label={t("talk.onboarding.password")}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t("talk.onboarding.password")}
-                  className="tg-input h-[52px] text-left"
-                  dir="ltr"
-                  autoComplete="current-password"
-                />
-              </div>
-              <GBtn
-                type="submit"
-                variant="primary"
-                size="lg"
-                className="mt-4 h-[52px] w-full"
-                disabled={busy || !username.trim() || !password}
-              >
-                {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-                {t("talk.onboarding.login")}
-              </GBtn>
             </form>
           </Screen>
         )}
@@ -518,7 +444,6 @@ export function Onboarding({
                   pattern="[0-9۰-۹٠-٩]*"
                   autoComplete="one-time-code"
                   autoFocus
-                  maxLength={6}
                   value={code}
                   disabled={busy}
                   onChange={(e) => {
@@ -542,6 +467,11 @@ export function Onboarding({
                   </div>
                 ))}
               </motion.label>
+              {code.length === 6 && !busy && (
+                <GBtn type="button" className="mt-4 w-full" onClick={() => void verify(code)}>
+                  {locale === "fa" ? "تلاش دوباره" : "Retry"}
+                </GBtn>
+              )}
               <p className="tg-muted text-preview mt-4 text-center">
                 {ttl > 0 ? (
                   <>
