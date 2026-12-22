@@ -16,24 +16,32 @@ export class ApiError extends Error {
   constructor(
     public code: string,
     public status: number,
+    public publicMessage?: string,
   ) {
-    super(code);
+    super(publicMessage ?? code);
   }
 }
 
 const ERROR_STATUS: Record<string, number> = {
   unauthorized: 401,
   invalid_credentials: 401,
+  invalid_code: 401,
   suspended: 403,
   forbidden: 403,
+  invite_required: 403,
   not_found: 404,
   username_taken: 409,
   meeting_full: 409,
+  already_transferred: 409,
   too_many_attempts: 429,
+  resend_cooldown: 429,
+  token_expired: 410,
   weak_password: 400,
   invalid_username: 400,
   invalid_display_name: 400,
   bad_request: 400,
+  delivery_unavailable: 503,
+  pilot_unavailable: 503,
 };
 
 /** Call a database RPC; throws ApiError with a stable code on failure. */
@@ -158,8 +166,13 @@ export function userAgentOf(req: NextRequest): string {
 
 export function errorResponse(e: unknown): NextResponse {
   if (e instanceof ApiError) {
-    return NextResponse.json({ error: e.code }, { status: e.status });
+    return NextResponse.json(
+      e.publicMessage
+        ? { error: e.code, message: e.publicMessage }
+        : { error: e.code },
+      { status: e.status },
+    );
   }
-  console.error("api route failure:", e);
+  console.error("api route failure");
   return NextResponse.json({ error: "server_error" }, { status: 500 });
 }
