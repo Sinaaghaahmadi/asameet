@@ -20,8 +20,9 @@ export class TalkApiError extends Error {
   constructor(
     public code: string,
     public status: number,
+    public publicMessage?: string,
   ) {
-    super(code);
+    super(publicMessage ?? code);
   }
 }
 
@@ -30,8 +31,16 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new TalkApiError(data.error ?? "server_error", res.status);
+  const data = (await res.json().catch(() => ({}))) as T & {
+    error?: string;
+    message?: string;
+  };
+  if (!res.ok)
+    throw new TalkApiError(
+      data.error ?? "server_error",
+      res.status,
+      data.message,
+    );
   return data;
 }
 
@@ -73,7 +82,7 @@ export interface TalkSettings {
 }
 
 export const talkApi = {
-  me: () => json<{ user: User; settings: TalkSettings }>("/api/auth"),
+  me: () => json<{ user: User | null; settings: TalkSettings }>("/api/auth"),
   login: (username: string, password: string) =>
     post<{ user: User }>("/api/auth", { username, password }),
   signup: (username: string, password: string, displayName: string) =>
@@ -262,6 +271,45 @@ export const talkApi = {
     post<object>("/api/push", sub),
   pushUnsubscribe: (endpoint: string) =>
     post<object>("/api/push", { endpoint }, "DELETE"),
+
+  emailRequest: (email: string) =>
+    post<{
+      ok: true;
+      email: string;
+      ttl: number;
+      previewOtp?: string;
+      previewMagicLink?: string;
+    }>("/api/auth/email/request", { email }),
+  emailVerify: (email: string, code: string, deviceType?: string) =>
+    post<{ user: User; isNew: boolean }>("/api/auth/email/verify", {
+      email,
+      code,
+      deviceType,
+    }),
+  meetings: () =>
+    json<{ meetings: import("@/lib/pilot/types").PilotMeetingListItem[] }>(
+      "/api/meetings",
+    ),
+  meetingSummary: (meetingId: string) =>
+    json<import("@/lib/pilot/types").PilotMeetingSummary>(
+      `/api/meetings/${meetingId}/summary`,
+    ),
+  transferSummary: (meetingId: string, channelId?: string) =>
+    post<import("@/lib/pilot/types").PilotMeetingSummary>(
+      `/api/meetings/${meetingId}/transfer`,
+      channelId ? { channelId } : {},
+    ),
+  reportMeetingIssue: (meetingId: string, note: string) =>
+    post<{ ok: true }>(`/api/meetings/${meetingId}/report`, { note }),
+  channels: () =>
+    json<{ channels: import("@/lib/pilot/types").PilotChannel[] }>(
+      "/api/channels",
+    ),
+  channelMessages: (channelId: string) =>
+    json<{
+      channel: { id: string; title: string; kind: string };
+      messages: import("@/lib/pilot/types").PilotChannelMessage[];
+    }>(`/api/channels/${channelId}/messages`),
 };
 
 export type SignalPayload =

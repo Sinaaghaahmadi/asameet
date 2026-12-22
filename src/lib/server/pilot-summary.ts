@@ -15,6 +15,11 @@ interface MeetingRow {
   title: string;
   host_user_id: string;
   linked_channel_id: string | null;
+  status: string;
+  started_at: string | null;
+  ended_at: string | null;
+  duration_seconds: number | null;
+  created_at: string;
 }
 
 interface SummaryRow {
@@ -122,7 +127,9 @@ async function requireMeetingAccess(
   userId: string,
 ): Promise<MeetingRow> {
   const meeting = await neonOne<MeetingRow>(
-    `SELECT id, title, host_user_id, linked_channel_id FROM meetings WHERE id = $1`,
+    `SELECT id, title, host_user_id, linked_channel_id, status,
+            started_at, ended_at, duration_seconds, created_at
+       FROM meetings WHERE id = $1`,
     [meetingId],
   );
   if (!meeting) throw new ApiError("not_found", 404);
@@ -168,6 +175,18 @@ async function loadSummaryPayload(meetingId: string) {
       ORDER BY item_kind, position`,
     [summary.id],
   );
+  const meeting = await neonOne<MeetingRow>(
+    `SELECT id, title, host_user_id, linked_channel_id, status,
+            started_at, ended_at, duration_seconds, created_at
+       FROM meetings WHERE id = $1`,
+    [meetingId],
+  );
+  const participants = await neonOne<{ count: string }>(
+    `SELECT COUNT(DISTINCT user_id)::text AS count
+       FROM meeting_participants
+      WHERE meeting_id = $1`,
+    [meetingId],
+  );
   return {
     id: summary.id,
     meetingId: summary.meeting_id,
@@ -178,6 +197,19 @@ async function loadSummaryPayload(meetingId: string) {
     modelName: summary.model_name,
     transcriptWordCount: summary.transcript_word_count,
     createdAt: summary.created_at,
+    meeting: meeting
+      ? {
+          id: meeting.id,
+          title: meeting.title,
+          status: meeting.status,
+          startedAt: meeting.started_at,
+          endedAt: meeting.ended_at,
+          durationSeconds: meeting.duration_seconds,
+          participantCount: Number(participants?.count ?? 0),
+          linkedChannelId: meeting.linked_channel_id,
+          createdAt: meeting.created_at,
+        }
+      : null,
     decisions: items.filter((item) => item.item_kind === "decision").map(presentItem),
     openDiscussions: items
       .filter((item) => item.item_kind === "open_discussion")
@@ -190,6 +222,148 @@ async function loadSummaryPayload(meetingId: string) {
       transferredAt: summary.transferred_at,
     },
   };
+}
+
+export async function listPilotMeetings(user: PilotUserRow) {
+  const rows = await neonQuery<{
+    id: string;
+    title: string;
+    status: string;
+    started_at: string | null;
+    ended_at: string | null;
+    duration_seconds: number | null;
+    linked_channel_id: string | null;
+    created_at: string;
+    participant_count: string;
+    summary_id: string | null;
+  }>(
+    `SELECT m.id, m.title, m.status, m.started_at, m.ended_at, m.duration_seconds,
+            m.linked_channel_id, m.created_at,
+            COUNT(DISTINCT p.user_id)::text AS participant_count,
+            (
+              SELECT s.id FROM meeting_summaries s
+               WHERE s.meeting_id = m.id
+               ORDER BY s.created_at DESC
+               LIMIT 1
+            ) AS summary_id
+       FROM meetings m
+       LEFT JOIN meeting_participants p ON p.meeting_id = m.id
+      WHERE m.host_user_id = $1
+         OR EXISTS (
+              SELECT 1 FROM meeting_participants mp
+               WHERE mp.meeting_id = m.id AND mp.user_id = $1
+            )
+      GROUP BY m.id
+      ORDER BY COALESCE(m.ended_at, m.started_at, m.created_at) DESC`,
+    [user.id],
+  );
+  return {
+    meetings: rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      status: row.status,
+      startedAt: row.started_at,
+      endedAt: row.ended_at,
+      durationSeconds: row.duration_seconds,
+      linkedChannelId: row.linked_channel_id,
+      createdAt: row.created_at,
+      participantCount: Number(row.participant_count ?? 0),
+      summaryId: row.summary_id,
+    })),
+  };
+}
+
+export async function listPilotChannels(user: PilotUserRow) {
+  const rows = await neonQuery<{
+    id: string;
+    title: string;
+    kind: string;
+    slug: string | null;
+    created_at: string;
+  }>(
+    `SELECT c.id, c.title, c.kind, c.slug, c.created_at
+       FROM channels c
+       JOIN channel_members m ON m.channel_id = c.id
+      WHERE m.user_id = $1
+      ORDER BY c.created_at DESC`,
+    [user.id],
+  );
+  return {
+    channels: rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      kind: row.kind,
+      slug: row.slug,
+      createdAt: row.created_at,
+    })),
+  };
+}
+
+export async function listPilotChannelMessages(
+  channelId: string,
+  user: PilotUserRow,
+) {
+  assertUuid(channelId);
+  const member = await neonOne<{ user_id: string }>(
+    `SELECT user_id FROM channel_members WHERE channel_id = $1 AND user_id = $2`,
+    [channelId, user.id],
+  );
+  if (!member) throw new ApiError("forbidden", 403);
+  const channel = await neonOne<{ id: string; title: string; kind: string }>(
+    `SELECT id, title, kind FROM channels WHERE id = $1`,
+    [channelId],
+  );
+  if (!channel) throw new ApiError("not_found", 404);
+  const rows = await neonQuery<{
+    id: string;
+    channel_id: string;
+    sender_id: string | null;
+    message_type: string;
+    body: string;
+    summary_id: string | null;
+    metadata: Record<string, unknown> | string;
+    created_at: string;
+  }>(
+    `SELECT id, channel_id, sender_id, message_type, body, summary_id, metadata, created_at
+       FROM messages
+      WHERE channel_id = $1
+      ORDER BY created_at ASC`,
+    [channelId],
+  );
+  return {
+    channel: { id: channel.id, title: channel.title, kind: channel.kind },
+    messages: rows.map((row) => ({
+      id: row.id,
+      channelId: row.channel_id,
+      senderId: row.sender_id,
+      messageType: row.message_type,
+      body: row.body,
+      summaryId: row.summary_id,
+      metadata:
+        typeof row.metadata === "string"
+          ? (JSON.parse(row.metadata) as Record<string, unknown>)
+          : (row.metadata ?? {}),
+      createdAt: row.created_at,
+    })),
+  };
+}
+
+export async function reportMeetingIssue(
+  meetingId: string,
+  user: PilotUserRow,
+  rawBody: unknown,
+) {
+  assertUuid(meetingId);
+  await requireMeetingAccess(meetingId, user.id);
+  const body = (rawBody ?? {}) as Record<string, unknown>;
+  const note =
+    typeof body.note === "string" ? body.note.trim().slice(0, 2000) : "";
+  await neonQuery(
+    `INSERT INTO pilot_kpi_events (event_name, user_id, meeting_id, payload)
+     VALUES ('audio_or_summary_issue_reported', $1, $2, $3::jsonb)`,
+    [user.id, meetingId, JSON.stringify({ note })],
+  );
+  return { ok: true };
 }
 
 export async function getMeetingSummary(meetingId: string, user: PilotUserRow) {

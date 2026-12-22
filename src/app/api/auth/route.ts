@@ -7,7 +7,6 @@ import {
   attachSession,
   clearSession,
   errorResponse,
-  requireToken,
   rpc,
   sessionToken,
 } from "@/lib/server/api";
@@ -28,7 +27,10 @@ export async function POST(req: NextRequest) {
 /** Who am I — validates the cookie session; also returns settings. */
 export async function GET() {
   try {
-    const token = await requireToken();
+    const token = await sessionToken();
+    if (!token) {
+      return NextResponse.json({ user: null, settings: {} });
+    }
     if (neonConfigured()) {
       const neonUser = await lookupNeonSession(token);
       if (neonUser) {
