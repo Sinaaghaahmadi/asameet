@@ -301,7 +301,14 @@ export const talkApi = {
     json<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(
       `/api/meetings/${meetingId}`,
     ),
-  joinMeeting: (body: { meetingId?: string; roomCode?: string }) =>
+  joinMeeting: (body: {
+    meetingId?: string;
+    roomCode?: string;
+    rejoin?: boolean;
+    trigger?: string;
+    micOn?: boolean;
+    camOn?: boolean;
+  }) =>
     post<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(
       "/api/meetings/join",
       body,
@@ -369,6 +376,44 @@ export const talkApi = {
       `/api/channels/${channelId}/messages`,
       { body },
     ),
+  meetingByCode: (code: string) =>
+    json<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(
+      `/api/meetings/code/${encodeURIComponent(code)}`,
+    ),
+  whiteboardOps: (meetingId: string, after: number) =>
+    json<{
+      ops: { id: number; userId: string; op: Record<string, unknown> }[];
+    }>(`/api/meetings/${meetingId}/whiteboard?after=${after}`),
+  sendWhiteboardOp: (
+    meetingId: string,
+    op: Record<string, unknown>,
+    snapshot?: string,
+  ) =>
+    post<{ ok: true; id?: number }>(`/api/meetings/${meetingId}/whiteboard`, {
+      op,
+      snapshot,
+    }),
+  meetingMemory: (meetingId: string) =>
+    json<import("@/lib/pilot/types").PilotMeetingMemory>(
+      `/api/meetings/${meetingId}/memory`,
+    ),
+  completeMemoryAction: (meetingId: string, actionId: string, done: boolean) =>
+    post<import("@/lib/pilot/types").PilotMeetingMemory>(
+      `/api/meetings/${meetingId}/memory`,
+      { actionId, done },
+    ),
+  meetingHeartbeat: (meetingId: string) =>
+    post<{ ok: true }>(`/api/meetings/${meetingId}/heartbeat`),
+  track: (body: Record<string, unknown>) =>
+    post<{ ok: true }>("/api/analytics", body),
+  admin: (tab: string, period: string) =>
+    json<Record<string, unknown>>(
+      `/api/admin?tab=${encodeURIComponent(tab)}&period=${encodeURIComponent(period)}`,
+    ),
+  adminInvite: (body: Record<string, unknown>) =>
+    post<Record<string, unknown>>("/api/admin/invites", body),
+  adminForceEnd: (meetingId: string) =>
+    post<Record<string, unknown>>(`/api/admin/rooms/${meetingId}/end`),
 };
 
 export type SignalPayload =

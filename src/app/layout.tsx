@@ -3,6 +3,8 @@ import "./fonts.css";
 import "./globals.css";
 import "./talk.css";
 import "./pilot.css";
+import "./tokens.css";
+import "./asa-v2.css";
 import { ClientProviders } from "@/components/shared/client-providers";
 
 const bp = process.env.NEXT_PUBLIC_BASE_PATH || "";

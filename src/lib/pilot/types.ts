@@ -95,6 +95,25 @@ export interface PilotChannel {
   createdAt: string;
 }
 
+export interface PilotMeetingMemory {
+  id: string;
+  meetingId: string;
+  channelMessageId: string | null;
+  summaryFa: string;
+  summaryEn: string;
+  decisions: { title: string; ownerName?: string | null }[];
+  actionItems: {
+    id: string;
+    title: string;
+    ownerName?: string | null;
+    status: string;
+  }[];
+  openQuestions: { title: string }[];
+  whiteboardSnapshot: string | null;
+  isMock: boolean;
+  createdAt: string;
+}
+
 export interface PilotChannelMessage {
   id: string;
   channelId: string;

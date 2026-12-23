@@ -2,6 +2,8 @@ import { randomBytes } from "crypto";
 import { ApiError } from "@/lib/server/api";
 import { neonOne, neonQuery, withNeonTransaction } from "@/lib/server/neon";
 import { type PilotUserRow } from "@/lib/server/pilot-auth";
+import { logAnalyticsEvent } from "@/lib/server/pilot-analytics";
+import { ensurePilotV2Schema } from "@/lib/server/pilot-schema";
 import {
   assertUuid,
   getMeetingSummary,
@@ -18,6 +20,10 @@ const SIGNAL_KINDS = new Set([
   "restart",
   "bye",
   "hello",
+  "reaction",
+  "hand",
+  "cursor",
+  "screenshare",
 ]);
 
 let schemaReady: Promise<void> | null = null;
@@ -60,32 +66,11 @@ interface MeetingRow {
 }
 
 export function joinPathFor(roomCode: string): string {
-  return `/?join=${encodeURIComponent(roomCode)}`;
+  return `/meet/${encodeURIComponent(roomCode)}`;
 }
 
 export async function ensurePilotMeetingSchema(): Promise<void> {
-  if (!schemaReady) {
-    schemaReady = (async () => {
-      await neonQuery(`
-        CREATE TABLE IF NOT EXISTS meeting_signals (
-          id bigserial PRIMARY KEY,
-          meeting_id uuid NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
-          from_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          to_user_id uuid REFERENCES users(id) ON DELETE CASCADE,
-          payload jsonb NOT NULL DEFAULT '{}'::jsonb,
-          created_at timestamptz NOT NULL DEFAULT now()
-        )
-      `);
-      await neonQuery(`
-        CREATE INDEX IF NOT EXISTS idx_meeting_signals_meeting
-          ON meeting_signals USING btree (meeting_id, id)
-      `);
-    })().catch((error) => {
-      schemaReady = null;
-      throw error;
-    });
-  }
-  await schemaReady;
+  await ensurePilotV2Schema();
 }
 
 function makeRoomCode(): string {
@@ -235,14 +220,18 @@ async function addParticipant(
   if (existing) {
     await neonQuery(
       `UPDATE meeting_participants
-          SET left_at = NULL, joined_at = now(), device_type = $2
+          SET left_at = NULL,
+              joined_at = now(),
+              device_type = $2,
+              last_seen_at = now(),
+              rejoin_count = COALESCE(rejoin_count, 0) + 1
         WHERE id = $1`,
       [existing.id, deviceType],
     );
   } else {
     await neonQuery(
-      `INSERT INTO meeting_participants (meeting_id, user_id, device_type)
-       VALUES ($1, $2, $3)`,
+      `INSERT INTO meeting_participants (meeting_id, user_id, device_type, last_seen_at)
+       VALUES ($1, $2, $3, now())`,
       [meeting.id, user.id, deviceType],
     );
   }
@@ -279,6 +268,18 @@ async function addParticipant(
      VALUES ('participant_joined', $1, $2, $3::jsonb)`,
     [user.id, meeting.id, JSON.stringify({ roomCode: meeting.room_code })],
   );
+  await logAnalyticsEvent({
+    eventName: existing ? "participant_rejoined_success" : "participant_joined",
+    userId: user.id,
+    roomId: meeting.id,
+    channelId: meeting.linked_channel_id,
+    deviceType,
+    properties: {
+      roomCode: meeting.room_code,
+      rejoin: Boolean(existing),
+      role: meeting.host_user_id === user.id ? "host" : "member",
+    },
+  });
 }
 
 export async function createPilotMeeting(
@@ -353,7 +354,15 @@ export async function createPilotMeeting(
     return meetingId;
   });
 
-  return presentMeeting(await loadMeetingRow(created), user);
+  const detail = await presentMeeting(await loadMeetingRow(created), user);
+  await logAnalyticsEvent({
+    eventName: "meeting_started",
+    userId: user.id,
+    roomId: detail.id,
+    channelId: detail.linkedChannelId,
+    properties: { origin: "hub", roomCode: detail.roomCode },
+  });
+  return detail;
 }
 
 export async function getPilotMeeting(
@@ -395,8 +404,30 @@ export async function joinPilotMeeting(
       : null;
   if (!meeting)
     throw new ApiError("bad_request", 400, "کد یا لینک جلسه معتبر نیست.");
+  const rejoin = body.rejoin === true || body.trigger === "refresh";
+  await logAnalyticsEvent({
+    eventName: rejoin ? "participant_rejoin_attempted" : "join_attempt_started",
+    userId: user.id,
+    roomId: meeting.id,
+    channelId: meeting.linked_channel_id,
+    deviceType,
+    properties: {
+      trigger: typeof body.trigger === "string" ? body.trigger : "lobby",
+      micOn: body.micOn !== false,
+      camOn: body.camOn !== false,
+    },
+  });
   await addParticipant(meeting, user, deviceType);
   return presentMeeting(await loadMeetingRow(meeting.id), user);
+}
+
+export async function getPilotMeetingByCode(
+  roomCode: string,
+  user: PilotUserRow,
+): Promise<PilotMeetingDetail> {
+  await ensurePilotMeetingSchema();
+  const meeting = await loadMeetingByCode(roomCode.trim().toUpperCase());
+  return presentMeeting(meeting, user);
 }
 
 export async function leavePilotMeeting(
@@ -464,6 +495,21 @@ async function generateMeetingSummary(meeting: MeetingRow, user: PilotUserRow) {
     .filter((item) => item.message_type === "text")
     .map((item) => item.body.trim())
     .filter(Boolean);
+  const stickies = await neonQuery<{ op: Record<string, unknown> | string }>(
+    `SELECT op FROM meeting_whiteboard_ops
+      WHERE meeting_id = $1
+      ORDER BY id ASC`,
+    [meeting.id],
+  );
+  const stickyItems = stickies
+    .map((row) =>
+      typeof row.op === "string"
+        ? (JSON.parse(row.op) as Record<string, unknown>)
+        : row.op,
+    )
+    .filter((op) => op.type === "sticky" || op.type === "promote")
+    .map((op) => String(op.text ?? op.title ?? "").trim())
+    .filter(Boolean);
   const duration = meeting.duration_seconds ?? 0;
   const minutes = Math.max(1, Math.round(duration / 60) || 1);
   const executiveSummary = [
@@ -473,18 +519,134 @@ async function generateMeetingSummary(meeting: MeetingRow, user: PilotUserRow) {
       ? `در گفتگوی جلسه ${chatLines.length} پیام ثبت شد؛ از جمله: ${chatLines.slice(0, 3).join(" / ")}`
       : "در این جلسه پیام متنی ثبت نشد و جمع‌بندی بر اساس برگزاری خود جلسه تهیه شده است.",
   ].join(" ");
+  const summaryEn = [
+    `Meeting "${meeting.title}" was held with ${names.join(" and ") || meeting.host_name}.`,
+    `Approximate duration was ${minutes} minute(s).`,
+    chatLines.length
+      ? `${chatLines.length} chat message(s) were captured during the call.`
+      : "No chat messages were captured; the recap is grounded in the meeting itself.",
+  ].join(" ");
+  const decisions = extractDecisions(chatLines, meeting.host_name);
+  const openDiscussions = extractOpenDiscussions(chatLines);
+  const actionItems = (
+    stickyItems.length ? stickyItems : chatLines.slice(0, 3)
+  ).map((title, index) => ({
+    id: `action-${index + 1}`,
+    title,
+    ownerName: meeting.host_name,
+    status: "open",
+  }));
+  const snapshot = await neonOne<{ whiteboard_snapshot: string | null }>(
+    `SELECT whiteboard_snapshot FROM meetings WHERE id = $1`,
+    [meeting.id],
+  );
 
-  return saveMeetingSummary(meeting.id, user, {
+  const summary = await saveMeetingSummary(meeting.id, user, {
     executiveSummary,
     isMock: false,
-    modelName: "pilot-local-summary",
+    modelName: "pilot-grounded-memory",
     language: "fa",
     generationLatencyMs: 1,
     transcriptWordCount: chatLines.join(" ").split(/\s+/).filter(Boolean)
       .length,
-    decisions: extractDecisions(chatLines, meeting.host_name),
-    openDiscussions: extractOpenDiscussions(chatLines),
+    decisions,
+    openDiscussions,
   });
+
+  await neonQuery(
+    `UPDATE meeting_summaries
+        SET summary_en = $2,
+            action_items_json = $3::jsonb,
+            whiteboard_snapshot = $4
+      WHERE id = $1`,
+    [
+      summary.id,
+      summaryEn,
+      JSON.stringify(actionItems),
+      snapshot?.whiteboard_snapshot ?? null,
+    ],
+  );
+
+  const memory = await neonOne<{ id: string }>(
+    `INSERT INTO meeting_memories (
+        meeting_id, summary_fa, summary_en, decisions_json,
+        action_items_json, open_questions_json, whiteboard_snapshot, is_mock
+      ) VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,$7,false)
+      RETURNING id`,
+    [
+      meeting.id,
+      executiveSummary,
+      summaryEn,
+      JSON.stringify(decisions),
+      JSON.stringify(actionItems),
+      JSON.stringify(openDiscussions),
+      snapshot?.whiteboard_snapshot ?? null,
+    ],
+  );
+
+  await logAnalyticsEvent({
+    eventName: "ai_summary_generated",
+    userId: user.id,
+    roomId: meeting.id,
+    channelId: meeting.linked_channel_id,
+    properties: {
+      decisions_count: decisions.length,
+      actions_count: actionItems.length,
+      is_mock: false,
+      latency_ms: 1,
+    },
+  });
+
+  if (meeting.linked_channel_id && memory) {
+    const posted = await neonOne<{ id: string }>(
+      `INSERT INTO messages (channel_id, sender_id, message_type, body, summary_id, metadata)
+       VALUES ($1, $2, 'meeting_summary_card', $3, $4, $5::jsonb)
+       RETURNING id`,
+      [
+        meeting.linked_channel_id,
+        user.id,
+        executiveSummary,
+        summary.id,
+        JSON.stringify({
+          meetingId: meeting.id,
+          memoryId: memory.id,
+          summaryFa: executiveSummary,
+          summaryEn,
+          decisions,
+          actionItems,
+          openQuestions: openDiscussions,
+          whiteboardSnapshot: snapshot?.whiteboard_snapshot ?? null,
+        }),
+      ],
+    );
+    if (posted) {
+      await neonQuery(
+        `UPDATE meeting_memories SET channel_message_id = $2 WHERE id = $1`,
+        [memory.id, posted.id],
+      );
+      await neonQuery(
+        `UPDATE meeting_summaries
+            SET transferred_channel_id = $2,
+                transferred_message_id = $3,
+                transferred_by = $4,
+                transferred_at = now()
+          WHERE id = $1`,
+        [summary.id, meeting.linked_channel_id, posted.id, user.id],
+      );
+    }
+    await logAnalyticsEvent({
+      eventName: "decisions_pushed_to_asatalk",
+      userId: user.id,
+      roomId: meeting.id,
+      channelId: meeting.linked_channel_id,
+      properties: {
+        has_whiteboard_snapshot: Boolean(snapshot?.whiteboard_snapshot),
+        bilingual_ready: true,
+      },
+    });
+  }
+
+  return getMeetingSummary(meeting.id, user);
 }
 
 export async function endPilotMeeting(meetingId: string, user: PilotUserRow) {
@@ -640,5 +802,238 @@ export async function sendMeetingMessage(
   );
   const { sendPilotChannelMessage } =
     await import("@/lib/server/pilot-summary");
-  return sendPilotChannelMessage(meeting.linked_channel_id, user, rawBody);
+  const sent = await sendPilotChannelMessage(
+    meeting.linked_channel_id,
+    user,
+    rawBody,
+  );
+  await logAnalyticsEvent({
+    eventName: "dm_or_channel_message_sent",
+    userId: user.id,
+    roomId: meeting.id,
+    channelId: meeting.linked_channel_id,
+    properties: { is_in_call: true, has_attachment: false },
+  });
+  return sent;
+}
+
+export async function heartbeatMeeting(meetingId: string, user: PilotUserRow) {
+  await ensurePilotMeetingSchema();
+  assertUuid(meetingId);
+  await requireMeetingViewer(meetingId, user);
+  await neonQuery(
+    `UPDATE meeting_participants
+        SET last_seen_at = now()
+      WHERE meeting_id = $1 AND user_id = $2 AND left_at IS NULL`,
+    [meetingId, user.id],
+  );
+  return { ok: true };
+}
+
+export async function listWhiteboardOps(
+  meetingId: string,
+  user: PilotUserRow,
+  after: number,
+) {
+  await ensurePilotMeetingSchema();
+  assertUuid(meetingId);
+  await requireMeetingViewer(meetingId, user);
+  const cursor = Number.isFinite(after) && after > 0 ? after : 0;
+  const rows = await neonQuery<{
+    id: string;
+    user_id: string;
+    op: Record<string, unknown> | string;
+  }>(
+    `SELECT id::text AS id, user_id, op
+       FROM meeting_whiteboard_ops
+      WHERE meeting_id = $1 AND id > $2
+      ORDER BY id ASC
+      LIMIT 400`,
+    [meetingId, cursor],
+  );
+  return {
+    ops: rows.map((row) => ({
+      id: Number(row.id),
+      userId: row.user_id,
+      op: typeof row.op === "string" ? JSON.parse(row.op) : row.op,
+    })),
+  };
+}
+
+export async function appendWhiteboardOp(
+  meetingId: string,
+  user: PilotUserRow,
+  rawBody: unknown,
+) {
+  await ensurePilotMeetingSchema();
+  assertUuid(meetingId);
+  const meeting = await requireMeetingViewer(meetingId, user);
+  if (meeting.status === "ended") throw new ApiError("bad_request", 400);
+  const body = asRecord(rawBody);
+  const op = asRecord(body.op ?? body);
+  const inserted = await neonOne<{ id: string }>(
+    `INSERT INTO meeting_whiteboard_ops (meeting_id, user_id, op)
+     VALUES ($1, $2, $3::jsonb)
+     RETURNING id::text AS id`,
+    [meetingId, user.id, JSON.stringify(op)],
+  );
+  await neonQuery(
+    `UPDATE meeting_participants
+        SET used_whiteboard = true
+      WHERE meeting_id = $1 AND user_id = $2`,
+    [meetingId, user.id],
+  );
+  const action =
+    op.type === "promote"
+      ? "promote_sticky"
+      : op.type === "snapshot"
+        ? "snapshot_saved"
+        : op.type === "open"
+          ? "open"
+          : "draw";
+  if (
+    typeof body.snapshot === "string" &&
+    body.snapshot.startsWith("data:image")
+  ) {
+    await neonQuery(
+      `UPDATE meetings SET whiteboard_snapshot = $2 WHERE id = $1`,
+      [meetingId, body.snapshot.slice(0, 1_500_000)],
+    );
+  }
+  await logAnalyticsEvent({
+    eventName: "whiteboard_interacted",
+    userId: user.id,
+    roomId: meetingId,
+    channelId: meeting.linked_channel_id,
+    properties: { action },
+  });
+  return { ok: true, id: Number(inserted?.id ?? 0) };
+}
+
+export async function saveWhiteboardSnapshot(
+  meetingId: string,
+  user: PilotUserRow,
+  snapshot: string,
+) {
+  await ensurePilotMeetingSchema();
+  assertUuid(meetingId);
+  await requireMeetingViewer(meetingId, user);
+  if (!snapshot.startsWith("data:image"))
+    throw new ApiError("bad_request", 400);
+  await neonQuery(
+    `UPDATE meetings SET whiteboard_snapshot = $2 WHERE id = $1`,
+    [meetingId, snapshot.slice(0, 1_500_000)],
+  );
+  await logAnalyticsEvent({
+    eventName: "whiteboard_interacted",
+    userId: user.id,
+    roomId: meetingId,
+    properties: { action: "snapshot_saved" },
+  });
+  return { ok: true };
+}
+
+export async function getMeetingMemory(meetingId: string, user: PilotUserRow) {
+  await ensurePilotMeetingSchema();
+  assertUuid(meetingId);
+  await requireMeetingViewer(meetingId, user);
+  const memory = await neonOne<{
+    id: string;
+    meeting_id: string;
+    channel_message_id: string | null;
+    summary_fa: string;
+    summary_en: string;
+    decisions_json: unknown;
+    action_items_json: unknown;
+    open_questions_json: unknown;
+    whiteboard_snapshot: string | null;
+    is_mock: boolean;
+    created_at: string;
+  }>(
+    `SELECT id, meeting_id, channel_message_id, summary_fa, summary_en,
+            decisions_json, action_items_json, open_questions_json,
+            whiteboard_snapshot, is_mock, created_at
+       FROM meeting_memories
+      WHERE meeting_id = $1
+      ORDER BY created_at DESC
+      LIMIT 1`,
+    [meetingId],
+  );
+  if (!memory) throw new ApiError("not_found", 404);
+  const parse = (value: unknown) =>
+    typeof value === "string" ? JSON.parse(value) : (value ?? []);
+  return {
+    id: memory.id,
+    meetingId: memory.meeting_id,
+    channelMessageId: memory.channel_message_id,
+    summaryFa: memory.summary_fa,
+    summaryEn: memory.summary_en,
+    decisions: parse(memory.decisions_json),
+    actionItems: parse(memory.action_items_json),
+    openQuestions: parse(memory.open_questions_json),
+    whiteboardSnapshot: memory.whiteboard_snapshot,
+    isMock: memory.is_mock,
+    createdAt: memory.created_at,
+  };
+}
+
+export async function completeMemoryAction(
+  meetingId: string,
+  user: PilotUserRow,
+  rawBody: unknown,
+) {
+  const memory = await getMeetingMemory(meetingId, user);
+  const body = asRecord(rawBody);
+  const actionId = typeof body.actionId === "string" ? body.actionId : "";
+  const done = body.done !== false;
+  const items = Array.isArray(memory.actionItems) ? memory.actionItems : [];
+  const next = items.map((item) => {
+    const row = asRecord(item);
+    if (String(row.id ?? "") !== actionId) return row;
+    return { ...row, status: done ? "done" : "open" };
+  });
+  await neonQuery(
+    `UPDATE meeting_memories SET action_items_json = $2::jsonb WHERE id = $1`,
+    [memory.id, JSON.stringify(next)],
+  );
+  if (done) {
+    const ended = await neonOne<{ ended_at: string | null }>(
+      `SELECT ended_at FROM meetings WHERE id = $1`,
+      [meetingId],
+    );
+    const hours =
+      ended?.ended_at != null
+        ? Math.max(
+            0,
+            (Date.now() - new Date(ended.ended_at).getTime()) / 3_600_000,
+          )
+        : 0;
+    await logAnalyticsEvent({
+      eventName: "action_item_completed",
+      userId: user.id,
+      roomId: meetingId,
+      properties: { memory_id: memory.id, hours_since_meeting: hours },
+    });
+  }
+  return getMeetingMemory(meetingId, user);
+}
+
+export async function markParticipantFeature(
+  meetingId: string,
+  userId: string,
+  feature: "screen" | "drop",
+) {
+  if (feature === "screen") {
+    await neonQuery(
+      `UPDATE meeting_participants SET used_screen_share = true
+        WHERE meeting_id = $1 AND user_id = $2`,
+      [meetingId, userId],
+    );
+  } else {
+    await neonQuery(
+      `UPDATE meeting_participants SET drop_count = COALESCE(drop_count, 0) + 1
+        WHERE meeting_id = $1 AND user_id = $2`,
+      [meetingId, userId],
+    );
+  }
 }

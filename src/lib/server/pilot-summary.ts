@@ -279,7 +279,7 @@ export async function listPilotMeetings(user: PilotUserRow) {
       participantCount: Number(row.participant_count ?? 0),
       summaryId: row.summary_id,
       roomCode: row.room_code,
-      joinPath: `/?join=${encodeURIComponent(row.room_code)}`,
+      joinPath: `/meet/${encodeURIComponent(row.room_code)}`,
       hostUserId: row.host_user_id,
     })),
   };
@@ -399,6 +399,13 @@ export async function sendPilotChannelMessage(
      VALUES ('dm_sent', $1, $2::jsonb)`,
     [user.id, JSON.stringify({ channelId, messageId: inserted.id })],
   ).catch(() => undefined);
+  const { logAnalyticsEvent } = await import("@/lib/server/pilot-analytics");
+  await logAnalyticsEvent({
+    eventName: "dm_or_channel_message_sent",
+    userId: user.id,
+    channelId,
+    properties: { is_in_call: false, has_attachment: false },
+  });
   return {
     message: {
       id: inserted.id,

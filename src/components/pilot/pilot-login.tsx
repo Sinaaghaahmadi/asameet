@@ -53,6 +53,23 @@ export function PilotLogin({ onLogin }: { onLogin: (user: User) => void }) {
   }, [callbackError]);
 
   useEffect(() => {
+    const search = new URLSearchParams(window.location.search);
+    void talkApi.track({
+      eventName: "landing_or_invite_viewed",
+      utmSource: search.get("utm_source"),
+      utmMedium: search.get("utm_medium"),
+      utmCampaign: search.get("utm_campaign"),
+      referrer: document.referrer,
+      lang: "fa",
+      properties: {
+        page_type: window.location.pathname.startsWith("/meet/")
+          ? "meet"
+          : "landing",
+      },
+    });
+  }, []);
+
+  useEffect(() => {
     if (cooldown <= 0) return;
     const id = window.setTimeout(() => setCooldown((value) => value - 1), 1000);
     return () => window.clearTimeout(id);
@@ -243,7 +260,8 @@ export function PilotLogin({ onLogin }: { onLogin: (user: User) => void }) {
                   {PILOT_COPY.spamHint}{" "}
                   {cooldown > 0 ? (
                     <>
-                      ارسال مجدد تا <strong dir="ltr">{cooldownLabel}</strong> دیگر
+                      ارسال مجدد تا <strong dir="ltr">{cooldownLabel}</strong>{" "}
+                      دیگر
                     </>
                   ) : (
                     <button

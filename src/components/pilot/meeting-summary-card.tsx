@@ -101,7 +101,9 @@ export function MeetingSummaryCard({
         `${toLocaleDigits(meeting.participantCount, "fa")} شرکت‌کننده`,
       );
     }
-    items.push(`تولید خلاصه: ${formatLatency(summary.generationLatencyMs)} ثانیه`);
+    items.push(
+      `تولید خلاصه: ${formatLatency(summary.generationLatencyMs)} ثانیه`,
+    );
     return items;
   }, [duration, meeting, summary.generationLatencyMs, tehran]);
 
@@ -231,7 +233,11 @@ export function MeetingSummaryCard({
           )}
         </div>
         <div className="pilot-footer-actions">
-          <button type="button" className="pilot-ghost" onClick={() => void copyText()}>
+          <button
+            type="button"
+            className="pilot-ghost"
+            onClick={() => void copyText()}
+          >
             {copied ? "کپی شد" : PILOT_COPY.copyPersian}
           </button>
           <button

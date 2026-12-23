@@ -19,7 +19,12 @@ import {
   magicLinkUrl,
   sendPilotAuthEmail,
 } from "@/lib/server/email";
-import { neonConfigured, neonOne, neonQuery, withNeonTransaction } from "@/lib/server/neon";
+import {
+  neonConfigured,
+  neonOne,
+  neonQuery,
+  withNeonTransaction,
+} from "@/lib/server/neon";
 import type { User } from "@/lib/types";
 
 export const INVITE_REQUIRED_MESSAGE =
@@ -240,6 +245,12 @@ export async function requestEmailAuth(
       latencyMs: delivered.latencyMs,
       payload: { email, mode: delivered.mode },
     });
+    const { logAnalyticsEvent } = await import("@/lib/server/pilot-analytics");
+    await logAnalyticsEvent({
+      eventName: "email_auth_requested",
+      inviteId: invite.id,
+      properties: { method: "email_otp", invite_matched: true },
+    });
     return {
       email,
       ttl: 600,
@@ -255,6 +266,14 @@ export async function requestEmailAuth(
       `UPDATE email_auth_tokens SET delivery_status = 'failed' WHERE id = $1`,
       [inserted.id],
     ).catch(() => undefined);
+    const { logAnalyticsEvent } = await import("@/lib/server/pilot-analytics");
+    await logAnalyticsEvent({
+      eventName: "email_auth_failed",
+      properties: {
+        reason: error instanceof Error ? error.message : "delivery_failed",
+        retry_count: 0,
+      },
+    });
     throw error;
   }
 }
@@ -358,6 +377,12 @@ async function consumeTokenAndCreateSession(
      VALUES ('email_auth_verified', $1, $2, $3::jsonb)`,
     [user.id, invite.id, JSON.stringify({ method, email: row.email })],
   );
+  const { logAnalyticsEvent } = await import("@/lib/server/pilot-analytics");
+  await logAnalyticsEvent({
+    eventName: "email_auth_verified",
+    userId: user.id,
+    properties: { is_new_user: isNew, method },
+  });
   await client.query(
     `INSERT INTO pilot_kpi_events (event_name, user_id, invite_id, payload)
      VALUES ('device_linked', $1, $2, $3::jsonb)`,
@@ -401,7 +426,10 @@ export async function verifyEmailOtp(
       throw new ApiError("too_many_attempts", 429, TOO_MANY_ATTEMPTS_MESSAGE);
     }
     if (!hashesEqual(token.otp_code_hash, hashOtp(email, code))) {
-      const bumped = await client.query<{ attempts: number; max_attempts: number }>(
+      const bumped = await client.query<{
+        attempts: number;
+        max_attempts: number;
+      }>(
         `UPDATE email_auth_tokens
             SET attempts = attempts + 1
           WHERE id = $1
@@ -414,7 +442,13 @@ export async function verifyEmailOtp(
       }
       throw new ApiError("invalid_code", 401, "کد واردشده نادرست است.");
     }
-    return consumeTokenAndCreateSession(client, token, "email_otp", req, deviceType);
+    return consumeTokenAndCreateSession(
+      client,
+      token,
+      "email_otp",
+      req,
+      deviceType,
+    );
   });
 }
 
@@ -479,7 +513,9 @@ export async function lookupNeonSession(
   return toAppUser(row);
 }
 
-export async function requireNeonUser(sessionToken: string): Promise<PilotUserRow> {
+export async function requireNeonUser(
+  sessionToken: string,
+): Promise<PilotUserRow> {
   const row = await neonOne<PilotUserRow>(
     `SELECT u.id, u.invite_id, u.email, u.display_name, u.role,
             u.preferred_locale, u.last_seen_at

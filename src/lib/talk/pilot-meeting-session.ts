@@ -20,6 +20,8 @@ export interface PilotMeetingEvents {
   onRemoteStream: (stream: MediaStream | null) => void;
   onMeeting: (meeting: PilotMeetingDetail) => void;
   onMediaError: (message: string) => void;
+  onRemoteShare?: (sharing: boolean) => void;
+  onReaction?: (emoji: string, from: string) => void;
 }
 
 function iceServers(): RTCIceServer[] {
@@ -48,7 +50,18 @@ export class PilotMeetingSession {
   private pendingIce: RTCIceCandidateInit[] = [];
   private peerId: string | null = null;
   private makingOffer = false;
+  private cameraTrack: MediaStreamTrack | null = null;
+  private screenTrack: MediaStreamTrack | null = null;
+  sharing = false;
   meeting: PilotMeetingDetail;
+
+  get localStream() {
+    return this.local;
+  }
+
+  get remoteStream() {
+    return this.remote;
+  }
 
   constructor(
     meeting: PilotMeetingDetail,
@@ -63,6 +76,7 @@ export class PilotMeetingSession {
     try {
       const got = await getCallMedia(true);
       this.local = got.stream;
+      this.cameraTrack = this.local.getVideoTracks()[0] ?? null;
       this.ev.onLocalStream(this.local);
     } catch {
       this.ev.onMediaError(
@@ -94,6 +108,62 @@ export class PilotMeetingSession {
       muted: this.mutedOn(),
       camera: on,
     });
+  }
+
+  async shareScreen(on: boolean): Promise<boolean> {
+    if (!this.local) return false;
+    const sender = this.pc
+      ?.getSenders()
+      .find((item) => item.track?.kind === "video");
+    if (on) {
+      try {
+        const display = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: true,
+        });
+        const track = display.getVideoTracks()[0];
+        this.screenTrack = track;
+        track.onended = () => void this.shareScreen(false);
+        if (sender) await sender.replaceTrack(track);
+        else this.pc?.addTrack(track, this.local);
+        this.sharing = true;
+        this.ev.onLocalStream(
+          new MediaStream([track, ...this.local.getAudioTracks()]),
+        );
+        void this.signal({ kind: "screenshare", sharing: true });
+        void talkApi.track({
+          eventName: "screen_share_toggled",
+          roomId: this.meeting.id,
+          properties: {
+            action: "start",
+            with_audio: display.getAudioTracks().length > 0,
+          },
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    this.screenTrack?.stop();
+    this.screenTrack = null;
+    this.sharing = false;
+    if (sender) await sender.replaceTrack(this.cameraTrack);
+    this.ev.onLocalStream(this.local);
+    void this.signal({ kind: "screenshare", sharing: false });
+    void talkApi.track({
+      eventName: "screen_share_toggled",
+      roomId: this.meeting.id,
+      properties: { action: "stop", with_audio: false },
+    });
+    return true;
+  }
+
+  sendReaction(emoji: string) {
+    void this.signal({ kind: "reaction", emoji });
+  }
+
+  setHandRaised(raised: boolean) {
+    void this.signal({ kind: "hand", raised });
   }
 
   async hangup(endForEveryone: boolean): Promise<void> {
@@ -228,6 +298,14 @@ export class PilotMeetingSession {
     if (kind === "bye") {
       this.dropPeer();
       this.setPhase("waiting");
+      return;
+    }
+    if (kind === "screenshare") {
+      this.ev.onRemoteShare?.(Boolean(payload.sharing));
+      return;
+    }
+    if (kind === "reaction" && typeof payload.emoji === "string") {
+      this.ev.onReaction?.(payload.emoji, from);
     }
   }
 
