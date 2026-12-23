@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./fonts.css";
 import "./globals.css";
 import "./talk.css";
+import "./pilot.css";
+import "./tokens.css";
+import "./asa-v2.css";
 import { ClientProviders } from "@/components/shared/client-providers";
 
 const bp = process.env.NEXT_PUBLIC_BASE_PATH || "";
@@ -10,9 +13,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_APP_URL || "https://asatalk.vercel.app",
   ),
-  title: "آساتاک | Asatalk — پیام‌رسان و تماس",
-  description:
-    "آساتاک؛ پیام‌رسان سریع و تماس صوتی و تصویری با تمام امکانات: گروه، کانال، پیام صوتی و ویدئویی، چند حساب و تنظیمات کامل.",
+  title: "ورود به پایلوت آساتاک",
+  description: "ورود دعوت‌نامه‌ای به پایلوت آساتاک و آسامیت با ایمیل.",
   applicationName: "Asatalk",
   manifest: `${bp}/asatalk.webmanifest`,
   icons: {
@@ -41,10 +43,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#3b82f6" },
-    { media: "(prefers-color-scheme: dark)", color: "#1e1b4b" },
-  ],
+  themeColor: "#060D14",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

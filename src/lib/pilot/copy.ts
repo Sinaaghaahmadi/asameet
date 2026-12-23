@@ -1,0 +1,45 @@
+export const PILOT_COPY = {
+  loginTitle: "ورود به پایلوت آساتاک",
+  loginSubtitle: "فقط با ایمیل دعوت‌شده وارد شوید؛ بدون نیاز به رمز عبور.",
+  emailLabel: "ایمیل کاری یا دعوت‌شده",
+  sendCta: "ارسال کد / لینک ورود",
+  sentNotice:
+    "کد و لینک ورود به ایمیل شما ارسال شد. لطفاً صندوق ورودی (یا پوشه Spam) را بررسی کنید.",
+  inviteRequired:
+    "این ایمیل در فهرست دعوت‌شدگان پایلوت ثبت نشده است. برای دریافت دسترسی با برگزارکننده جلسه هماهنگ کنید.",
+  expired:
+    "اعتبار این کد/لینک به پایان رسیده است. لطفاً دوباره درخواست ارسال بزنید.",
+  invalidCode: "کد واردشده نادرست است.",
+  tooManyAttempts: "تعداد تلاش‌ها بیش از حد مجاز است. لطفاً کد جدید درخواست کنید.",
+  resendCooldown: "برای ارسال دوباره کد باید ۶۰ ثانیه صبر کنید.",
+  changeEmail: "تغییر ایمیل",
+  otpTitle: "تأیید ورود",
+  otpLabel: "کد ۶ رقمی",
+  verifyCta: "تأیید و ورود به پایلوت",
+  resend: "ارسال مجدد",
+  validityHint: "اعتبار کد و لینک ۱۰ دقیقه است.",
+  spamHint: "اگر ایمیل نرسید، پوشه Spam یا Promotions را بررسی کنید.",
+  pilotBadge: "پایلوت دعوت‌نامه‌ای · دسترسی محدود",
+  transfer: "انتقال به آساتاک",
+  transferred: "منتقل‌شده به کانال آساتاک ✓ (ماندگار)",
+  copyPersian: "کپی متن فارسی",
+  reportIssue: "گزارش خطای خلاصه / صدا",
+  openDiscussionBadge: "بحث باز · بدون جمع‌بندی",
+  definiteStatus: "قطعی",
+  executiveSummary: "خلاصه اجرایی جلسه",
+  definiteDecisions: "تصمیم‌های قطعی جلسه",
+  openDiscussions: "بحث‌های باز",
+  previewBanner: "حالت پیش‌نمایش فعال است؛ کد و لینک فقط در این محیط نمایش داده می‌شود.",
+} as const;
+
+export const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  invite_required: PILOT_COPY.inviteRequired,
+  token_expired: PILOT_COPY.expired,
+  invalid_code: PILOT_COPY.invalidCode,
+  too_many_attempts: PILOT_COPY.tooManyAttempts,
+  resend_cooldown: PILOT_COPY.resendCooldown,
+  delivery_unavailable: "ارسال ایمیل فعلاً در دسترس نیست. کمی بعد دوباره تلاش کنید.",
+  pilot_unavailable: "سرویس پایلوت فعلاً در دسترس نیست. کمی بعد دوباره تلاش کنید.",
+  bad_request: "ایمیل یا کد واردشده معتبر نیست.",
+  unauthorized: "نشست شما معتبر نیست. دوباره وارد شوید.",
+};

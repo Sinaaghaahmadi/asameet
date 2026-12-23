@@ -20,8 +20,9 @@ export class TalkApiError extends Error {
   constructor(
     public code: string,
     public status: number,
+    public publicMessage?: string,
   ) {
-    super(code);
+    super(publicMessage ?? code);
   }
 }
 
@@ -30,8 +31,16 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new TalkApiError(data.error ?? "server_error", res.status);
+  const data = (await res.json().catch(() => ({}))) as T & {
+    error?: string;
+    message?: string;
+  };
+  if (!res.ok)
+    throw new TalkApiError(
+      data.error ?? "server_error",
+      res.status,
+      data.message,
+    );
   return data;
 }
 
@@ -73,7 +82,7 @@ export interface TalkSettings {
 }
 
 export const talkApi = {
-  me: () => json<{ user: User; settings: TalkSettings }>("/api/auth"),
+  me: () => json<{ user: User | null; settings: TalkSettings }>("/api/auth"),
   login: (username: string, password: string) =>
     post<{ user: User }>("/api/auth", { username, password }),
   signup: (username: string, password: string, displayName: string) =>
@@ -220,8 +229,10 @@ export const talkApi = {
   answerCall: (callId: string, action: "accept" | "decline") =>
     post<{ call: Call }>(`/api/calls/${callId}`, { action }),
   /** Heartbeat the roster and publish my mute / camera state. */
-  callPresence: (callId: string, state: { muted?: boolean; camera?: boolean }) =>
-    post<object>(`/api/calls/${callId}`, { action: "presence", ...state }),
+  callPresence: (
+    callId: string,
+    state: { muted?: boolean; camera?: boolean },
+  ) => post<object>(`/api/calls/${callId}`, { action: "presence", ...state }),
   /** `to` addresses one peer of a mesh call; omit it for the 1:1 path. */
   signal: (callId: string, payload: unknown, to?: string | null) =>
     post<object>(`/api/calls/${callId}`, { action: "signal", payload, to }),
@@ -233,9 +244,10 @@ export const talkApi = {
   incomingCall: () => json<{ call: Call | null }>("/api/calls/incoming"),
 
   /** Sign-in by QR: the signed-out device creates a ticket and polls it. */
-  qrCreate: () => post<{ code: string; ttl: number }>("/api/auth/qr", {
-    action: "create",
-  }),
+  qrCreate: () =>
+    post<{ code: string; ttl: number }>("/api/auth/qr", {
+      action: "create",
+    }),
   qrPoll: (code: string) =>
     post<{
       status: "pending" | "approved" | "rejected" | "expired";
@@ -258,10 +270,150 @@ export const talkApi = {
     post<object>(`/api/presence?state=${state}`),
 
   pushKey: () => json<{ key: string | null }>("/api/push"),
-  pushSubscribe: (sub: PushSubscriptionJSON) =>
-    post<object>("/api/push", sub),
+  pushSubscribe: (sub: PushSubscriptionJSON) => post<object>("/api/push", sub),
   pushUnsubscribe: (endpoint: string) =>
     post<object>("/api/push", { endpoint }, "DELETE"),
+
+  emailRequest: (email: string) =>
+    post<{
+      ok: true;
+      email: string;
+      ttl: number;
+      previewOtp?: string;
+      previewMagicLink?: string;
+    }>("/api/auth/email/request", { email }),
+  emailVerify: (email: string, code: string, deviceType?: string) =>
+    post<{ user: User; isNew: boolean }>("/api/auth/email/verify", {
+      email,
+      code,
+      deviceType,
+    }),
+  meetings: () =>
+    json<{ meetings: import("@/lib/pilot/types").PilotMeetingListItem[] }>(
+      "/api/meetings",
+    ),
+  createMeeting: (title?: string) =>
+    post<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(
+      "/api/meetings",
+      title ? { title } : {},
+    ),
+  meeting: (meetingId: string) =>
+    json<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(
+      `/api/meetings/${meetingId}`,
+    ),
+  joinMeeting: (body: {
+    meetingId?: string;
+    roomCode?: string;
+    rejoin?: boolean;
+    trigger?: string;
+    micOn?: boolean;
+    camOn?: boolean;
+  }) =>
+    post<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(
+      "/api/meetings/join",
+      body,
+    ),
+  endMeeting: (meetingId: string) =>
+    post<{
+      meeting: import("@/lib/pilot/types").PilotMeetingDetail;
+      summary: import("@/lib/pilot/types").PilotMeetingSummary;
+    }>(`/api/meetings/${meetingId}/end`),
+  leaveMeeting: (meetingId: string) =>
+    post<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(
+      `/api/meetings/${meetingId}/leave`,
+    ),
+  meetingSignals: (meetingId: string, after: number) =>
+    json<{
+      meeting: import("@/lib/pilot/types").PilotMeetingDetail;
+      signals: import("@/lib/pilot/types").PilotMeetingSignal[];
+    }>(`/api/meetings/${meetingId}/signals?after=${after}`),
+  sendMeetingSignal: (
+    meetingId: string,
+    payload: Record<string, unknown>,
+    to?: string | null,
+  ) =>
+    post<{ ok: true; id: number }>(`/api/meetings/${meetingId}/signals`, {
+      payload,
+      to: to ?? null,
+    }),
+  meetingMessages: (meetingId: string) =>
+    json<{
+      channel?: { id: string; title: string; kind: string };
+      messages: import("@/lib/pilot/types").PilotChannelMessage[];
+    }>(`/api/meetings/${meetingId}/messages`),
+  sendMeetingMessage: (meetingId: string, body: string) =>
+    post<{ message: import("@/lib/pilot/types").PilotChannelMessage }>(
+      `/api/meetings/${meetingId}/messages`,
+      { body },
+    ),
+  meetingSummary: (meetingId: string) =>
+    json<import("@/lib/pilot/types").PilotMeetingSummary>(
+      `/api/meetings/${meetingId}/summary`,
+    ),
+  transferSummary: (meetingId: string, channelId?: string) =>
+    post<import("@/lib/pilot/types").PilotMeetingSummary>(
+      `/api/meetings/${meetingId}/transfer`,
+      channelId ? { channelId } : {},
+    ),
+  reportMeetingIssue: (meetingId: string, note: string) =>
+    post<{ ok: true }>(`/api/meetings/${meetingId}/report`, { note }),
+  channels: () =>
+    json<{ channels: import("@/lib/pilot/types").PilotChannel[] }>(
+      "/api/channels",
+    ),
+  createChannel: (title: string) =>
+    post<{ channel: import("@/lib/pilot/types").PilotChannel }>(
+      "/api/channels",
+      { title },
+    ),
+  channelMessages: (channelId: string) =>
+    json<{
+      channel: { id: string; title: string; kind: string };
+      messages: import("@/lib/pilot/types").PilotChannelMessage[];
+    }>(`/api/channels/${channelId}/messages`),
+  sendChannelMessage: (channelId: string, body: string) =>
+    post<{ message: import("@/lib/pilot/types").PilotChannelMessage }>(
+      `/api/channels/${channelId}/messages`,
+      { body },
+    ),
+  meetingByCode: (code: string) =>
+    json<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(
+      `/api/meetings/code/${encodeURIComponent(code)}`,
+    ),
+  whiteboardOps: (meetingId: string, after: number) =>
+    json<{
+      ops: { id: number; userId: string; op: Record<string, unknown> }[];
+    }>(`/api/meetings/${meetingId}/whiteboard?after=${after}`),
+  sendWhiteboardOp: (
+    meetingId: string,
+    op: Record<string, unknown>,
+    snapshot?: string,
+  ) =>
+    post<{ ok: true; id?: number }>(`/api/meetings/${meetingId}/whiteboard`, {
+      op,
+      snapshot,
+    }),
+  meetingMemory: (meetingId: string) =>
+    json<import("@/lib/pilot/types").PilotMeetingMemory>(
+      `/api/meetings/${meetingId}/memory`,
+    ),
+  completeMemoryAction: (meetingId: string, actionId: string, done: boolean) =>
+    post<import("@/lib/pilot/types").PilotMeetingMemory>(
+      `/api/meetings/${meetingId}/memory`,
+      { actionId, done },
+    ),
+  meetingHeartbeat: (meetingId: string) =>
+    post<{ ok: true }>(`/api/meetings/${meetingId}/heartbeat`),
+  track: (body: Record<string, unknown>) =>
+    post<{ ok: true }>("/api/analytics", body),
+  admin: (tab: string, period: string) =>
+    json<Record<string, unknown>>(
+      `/api/admin?tab=${encodeURIComponent(tab)}&period=${encodeURIComponent(period)}`,
+    ),
+  adminInvite: (body: Record<string, unknown>) =>
+    post<Record<string, unknown>>("/api/admin/invites", body),
+  adminForceEnd: (meetingId: string) =>
+    post<Record<string, unknown>>(`/api/admin/rooms/${meetingId}/end`),
 };
 
 export type SignalPayload =

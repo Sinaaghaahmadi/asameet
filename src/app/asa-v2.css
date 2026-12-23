@@ -1,0 +1,473 @@
+.asa-mark {
+  font-family: var(--font-sans-en);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--asa-brand-500);
+}
+
+.asa-live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--asa-live-500);
+  box-shadow: 0 0 0 4px var(--asa-live-glow);
+}
+
+.asa-lobby,
+.asa-stage {
+  min-height: 100dvh;
+  background: var(--stage-bg-canvas);
+  color: var(--stage-text-primary);
+}
+
+.asa-lobby-grid {
+  width: min(920px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 40px 0;
+  display: grid;
+  grid-template-columns: 1.25fr 0.85fr;
+  gap: 32px;
+}
+
+.asa-lobby-preview,
+.asa-tile {
+  position: relative;
+  background: var(--stage-bg-tile);
+  border: 1px solid var(--stage-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  min-height: 240px;
+}
+
+.asa-lobby-preview video,
+.asa-tile video {
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  object-fit: cover;
+  background: #090b10;
+}
+
+.asa-mirror {
+  transform: scaleX(-1);
+}
+
+.asa-lobby-avatar {
+  min-height: 240px;
+  display: grid;
+  place-items: center;
+  font-size: 48px;
+}
+
+.asa-vu {
+  position: absolute;
+  inset-inline-start: 12px;
+  inset-block-end: 64px;
+  display: flex;
+  gap: 4px;
+}
+.asa-vu span {
+  width: 6px;
+  height: 18px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.15);
+}
+.asa-vu span[data-on="true"] {
+  background: var(--asa-live-500);
+}
+
+.asa-lobby-toggles {
+  position: absolute;
+  inset-inline: 12px;
+  inset-block-end: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.asa-join {
+  width: 100%;
+  height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--asa-brand-600);
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.asa-stage {
+  display: flex;
+  flex-direction: column;
+}
+.asa-hud {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 16px;
+}
+.asa-stage-main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 12px;
+  padding: 12px 16px 88px;
+}
+.asa-stage-main[data-board="true"] {
+  grid-template-columns: 1fr 320px;
+}
+.asa-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.asa-tile span {
+  position: absolute;
+  inset-inline-start: 10px;
+  inset-block-end: 10px;
+  background: rgba(9, 11, 16, 0.72);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.asa-drawer {
+  background: var(--stage-bg-drawer);
+  border: 1px solid var(--stage-border);
+  border-radius: 16px;
+  padding: 12px;
+  overflow: auto;
+}
+.asa-dock {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 16px;
+  margin-inline: auto;
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--stage-bg-dock);
+  backdrop-filter: var(--blur-glass);
+  box-shadow: var(--shadow-dock);
+  z-index: var(--z-dock);
+}
+.asa-dock-btn,
+.asa-dock-chevron {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--stage-bg-btn);
+  color: var(--stage-text-primary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.asa-dock-chevron {
+  width: 24px;
+  border-radius: 0 999px 999px 0;
+}
+.asa-split {
+  display: flex;
+}
+.asa-dock-btn[data-muted="true"] {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.48);
+}
+.asa-dock-btn[data-active="true"] {
+  background: var(--stage-bg-btn-active);
+  color: #a5b4fc;
+}
+.asa-dock-btn[data-live="true"] {
+  background: rgba(16, 185, 129, 0.22);
+  color: #34d399;
+}
+.asa-dock-btn[data-warn="true"] {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fbbf24;
+}
+.asa-dock-end {
+  width: 56px;
+  background: #ef4444;
+  color: white;
+}
+.asa-dock-div {
+  width: 1px;
+  height: 28px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.asa-leave-wrap {
+  position: relative;
+}
+.asa-leave-menu {
+  position: absolute;
+  inset-block-end: 52px;
+  inset-inline-end: 0;
+  background: #0f131d;
+  border: 1px solid var(--stage-border);
+  border-radius: 12px;
+  padding: 8px;
+  display: grid;
+  gap: 6px;
+  min-width: 180px;
+}
+.asa-leave-menu button,
+.asa-danger {
+  background: transparent;
+  color: white;
+  border: 0;
+  text-align: start;
+  padding: 8px;
+  cursor: pointer;
+}
+.asa-danger {
+  color: #fecaca;
+}
+.asa-share-pill {
+  position: fixed;
+  top: 12px;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: max-content;
+  background: var(--asa-live-600);
+  color: white;
+  border-radius: 999px;
+  padding: 8px 12px;
+  display: flex;
+  gap: 8px;
+  z-index: var(--z-dock);
+}
+.asa-board {
+  background: #fafbfd;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.asa-board canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  touch-action: none;
+}
+.asa-board-tools,
+.asa-stickies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+}
+.asa-board-tools button,
+.asa-stickies button {
+  background: #eef1f6;
+  color: #0f1117;
+  border: 1px solid rgba(15, 17, 23, 0.08);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+.asa-board-tools button[data-active="true"] {
+  background: #4f46e5;
+  color: #fff;
+}
+.asa-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 99px;
+  border: 0;
+}
+.asa-pip {
+  position: fixed;
+  inset-inline-end: 20px;
+  inset-block-end: 20px;
+  width: var(--pip-width);
+  min-height: 120px;
+  background: var(--stage-bg-tile);
+  color: white;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pip);
+  z-index: var(--z-pip);
+  padding: 12px;
+}
+.asa-pip-main {
+  background: none;
+  border: 0;
+  color: white;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+.asa-pip-bar {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.asa-live-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  background: rgba(16, 185, 129, 0.14);
+  border-block-end: 1px solid rgba(16, 185, 129, 0.28);
+  border-radius: 12px;
+}
+.asa-live-banner button,
+.asa-rejoin-card button {
+  margin-inline-start: auto;
+}
+.asa-memory {
+  background: var(--asa-bg-surface);
+  color: var(--asa-text-primary);
+  border: 1px solid var(--asa-border-hairline);
+  border-inline-start: 3px solid var(--asa-brand-600);
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-top: 12px;
+}
+.asa-memory header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+.asa-lang-toggle {
+  display: flex;
+  gap: 4px;
+}
+.asa-lang-toggle button {
+  min-width: 40px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--asa-border-hairline);
+  background: var(--asa-bg-subtle);
+  color: var(--asa-text-primary);
+  cursor: pointer;
+}
+.asa-lang-toggle button[data-active="true"] {
+  background: var(--asa-brand-600);
+  color: #fff;
+}
+.asa-action {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.asa-action span[data-done="true"] {
+  text-decoration: line-through;
+}
+.asa-board-shot {
+  width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.asa-admin {
+  min-height: 100dvh;
+  background: var(--asa-bg-canvas);
+  color: var(--asa-text-primary);
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 24px 32px;
+}
+.asa-admin-top,
+.asa-admin-actions,
+.asa-admin-tabs,
+.asa-kpi-strip,
+.asa-funnel {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.asa-admin-top {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.asa-admin-tabs {
+  border-block-end: 1px solid var(--asa-border-hairline);
+  margin-bottom: 16px;
+}
+.asa-admin-tabs button,
+.asa-admin-actions button,
+.asa-admin-actions a {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.asa-admin-tabs button[data-active="true"] {
+  border-block-end: 2px solid var(--asa-brand-600);
+}
+.asa-kpi-strip article,
+.asa-funnel article {
+  flex: 1;
+  min-width: 160px;
+  background: var(--asa-bg-surface);
+  border: 1px solid var(--asa-border-hairline);
+  border-radius: 12px;
+  padding: 14px;
+}
+.asa-kpi-strip strong {
+  display: block;
+  font-size: 28px;
+  margin-top: 6px;
+}
+.asa-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 180px;
+  margin: 16px 0;
+}
+.asa-chart div {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 100%;
+}
+.asa-chart span,
+.asa-chart i {
+  flex: 1;
+  background: var(--asa-brand-600);
+  display: block;
+}
+.asa-chart i {
+  background: var(--asa-live-500);
+}
+.asa-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+}
+.asa-table th,
+.asa-table td {
+  border-block-end: 1px solid var(--asa-border-hairline);
+  padding: 8px;
+  text-align: start;
+}
+.asa-zero {
+  color: var(--asa-text-secondary);
+}
+.asa-rejoin-card {
+  background: #0f131d;
+  color: white;
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 860px) {
+  .asa-lobby-grid,
+  .asa-stage-main,
+  .asa-grid {
+    grid-template-columns: 1fr;
+  }
+}

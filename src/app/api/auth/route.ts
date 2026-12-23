@@ -7,10 +7,11 @@ import {
   attachSession,
   clearSession,
   errorResponse,
-  requireToken,
   rpc,
   sessionToken,
 } from "@/lib/server/api";
+import { neonConfigured } from "@/lib/server/neon";
+import { lookupNeonSession, revokeNeonSession } from "@/lib/server/pilot-auth";
 import type { User } from "@/lib/types";
 
 // The pilot only provisions accounts through invited OTP identifiers.
@@ -26,7 +27,16 @@ export async function POST(req: NextRequest) {
 /** Who am I — validates the cookie session; also returns settings. */
 export async function GET() {
   try {
-    const token = await requireToken();
+    const token = await sessionToken();
+    if (!token) {
+      return NextResponse.json({ user: null, settings: {} });
+    }
+    if (neonConfigured()) {
+      const neonUser = await lookupNeonSession(token);
+      if (neonUser) {
+        return NextResponse.json({ user: neonUser, settings: {} });
+      }
+    }
     const data = await rpc<{ user: User; settings: Record<string, unknown> }>(
       "api_me",
       { p_token: token },
@@ -47,8 +57,10 @@ export async function DELETE(req: NextRequest) {
     const token = await sessionToken();
     const keep = req.nextUrl.searchParams.get("keep") === "1";
     const tokens = await accountTokens();
-    if (token)
+    if (token) {
+      await revokeNeonSession(token).catch(() => undefined);
       await rpc("api_logout", { p_token: token }).catch(() => undefined);
+    }
     const rest = tokens.filter((t) => t !== token);
     if (!keep) {
       for (const t of rest)
