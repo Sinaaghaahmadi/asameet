@@ -53,6 +53,38 @@ export interface PilotMeetingListItem {
   createdAt: string;
   participantCount: number;
   summaryId: string | null;
+  roomCode: string;
+  joinPath: string;
+  hostUserId: string;
+}
+
+export interface PilotMeetingDetail {
+  id: string;
+  title: string;
+  status: string;
+  roomCode: string;
+  joinPath: string;
+  hostUserId: string;
+  hostName: string;
+  linkedChannelId: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  durationSeconds: number | null;
+  createdAt: string;
+  participantCount: number;
+  isHost: boolean;
+  participants: {
+    userId: string;
+    displayName: string;
+    joinedAt: string;
+    leftAt: string | null;
+  }[];
+}
+
+export interface PilotMeetingSignal {
+  id: number;
+  from: string;
+  payload: Record<string, unknown>;
 }
 
 export interface PilotChannel {
@@ -67,6 +99,7 @@ export interface PilotChannelMessage {
   id: string;
   channelId: string;
   senderId: string | null;
+  senderName: string | null;
   messageType: string;
   body: string;
   summaryId: string | null;

@@ -75,7 +75,11 @@ function pickNumber(
   for (const key of keys) {
     const value = body[key];
     if (typeof value === "number" && Number.isFinite(value)) return value;
-    if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) {
+    if (
+      typeof value === "string" &&
+      value.trim() &&
+      Number.isFinite(Number(value))
+    ) {
       return Number(value);
     }
   }
@@ -210,7 +214,9 @@ async function loadSummaryPayload(meetingId: string) {
           createdAt: meeting.created_at,
         }
       : null,
-    decisions: items.filter((item) => item.item_kind === "decision").map(presentItem),
+    decisions: items
+      .filter((item) => item.item_kind === "decision")
+      .map(presentItem),
     openDiscussions: items
       .filter((item) => item.item_kind === "open_discussion")
       .map(presentItem),
@@ -236,9 +242,11 @@ export async function listPilotMeetings(user: PilotUserRow) {
     created_at: string;
     participant_count: string;
     summary_id: string | null;
+    room_code: string;
+    host_user_id: string;
   }>(
     `SELECT m.id, m.title, m.status, m.started_at, m.ended_at, m.duration_seconds,
-            m.linked_channel_id, m.created_at,
+            m.linked_channel_id, m.created_at, m.room_code, m.host_user_id,
             COUNT(DISTINCT p.user_id)::text AS participant_count,
             (
               SELECT s.id FROM meeting_summaries s
@@ -249,6 +257,7 @@ export async function listPilotMeetings(user: PilotUserRow) {
        FROM meetings m
        LEFT JOIN meeting_participants p ON p.meeting_id = m.id
       WHERE m.host_user_id = $1
+         OR m.status IN ('live', 'scheduled')
          OR EXISTS (
               SELECT 1 FROM meeting_participants mp
                WHERE mp.meeting_id = m.id AND mp.user_id = $1
@@ -269,6 +278,9 @@ export async function listPilotMeetings(user: PilotUserRow) {
       createdAt: row.created_at,
       participantCount: Number(row.participant_count ?? 0),
       summaryId: row.summary_id,
+      roomCode: row.room_code,
+      joinPath: `/?join=${encodeURIComponent(row.room_code)}`,
+      hostUserId: row.host_user_id,
     })),
   };
 }
@@ -318,16 +330,19 @@ export async function listPilotChannelMessages(
     id: string;
     channel_id: string;
     sender_id: string | null;
+    sender_name: string | null;
     message_type: string;
     body: string;
     summary_id: string | null;
     metadata: Record<string, unknown> | string;
     created_at: string;
   }>(
-    `SELECT id, channel_id, sender_id, message_type, body, summary_id, metadata, created_at
-       FROM messages
-      WHERE channel_id = $1
-      ORDER BY created_at ASC`,
+    `SELECT m.id, m.channel_id, m.sender_id, u.display_name AS sender_name,
+            m.message_type, m.body, m.summary_id, m.metadata, m.created_at
+       FROM messages m
+       LEFT JOIN users u ON u.id = m.sender_id
+      WHERE m.channel_id = $1
+      ORDER BY m.created_at ASC`,
     [channelId],
   );
   return {
@@ -336,6 +351,7 @@ export async function listPilotChannelMessages(
       id: row.id,
       channelId: row.channel_id,
       senderId: row.sender_id,
+      senderName: row.sender_name,
       messageType: row.message_type,
       body: row.body,
       summaryId: row.summary_id,
@@ -345,6 +361,59 @@ export async function listPilotChannelMessages(
           : (row.metadata ?? {}),
       createdAt: row.created_at,
     })),
+  };
+}
+
+export async function sendPilotChannelMessage(
+  channelId: string,
+  user: PilotUserRow,
+  rawBody: unknown,
+) {
+  assertUuid(channelId);
+  const member = await neonOne<{ user_id: string }>(
+    `SELECT user_id FROM channel_members WHERE channel_id = $1 AND user_id = $2`,
+    [channelId, user.id],
+  );
+  if (!member) throw new ApiError("forbidden", 403);
+  const body = (rawBody ?? {}) as Record<string, unknown>;
+  const text = typeof body.body === "string" ? body.body.trim() : "";
+  if (!text) throw new ApiError("bad_request", 400, "متن پیام را وارد کنید.");
+  const inserted = await neonOne<{
+    id: string;
+    channel_id: string;
+    sender_id: string | null;
+    message_type: string;
+    body: string;
+    summary_id: string | null;
+    metadata: Record<string, unknown> | string;
+    created_at: string;
+  }>(
+    `INSERT INTO messages (channel_id, sender_id, message_type, body, metadata)
+     VALUES ($1, $2, 'text', $3, '{}'::jsonb)
+     RETURNING id, channel_id, sender_id, message_type, body, summary_id, metadata, created_at`,
+    [channelId, user.id, text.slice(0, 4000)],
+  );
+  if (!inserted) throw new ApiError("pilot_unavailable", 503);
+  await neonQuery(
+    `INSERT INTO pilot_kpi_events (event_name, user_id, payload)
+     VALUES ('dm_sent', $1, $2::jsonb)`,
+    [user.id, JSON.stringify({ channelId, messageId: inserted.id })],
+  ).catch(() => undefined);
+  return {
+    message: {
+      id: inserted.id,
+      channelId: inserted.channel_id,
+      senderId: inserted.sender_id,
+      senderName: user.display_name,
+      messageType: inserted.message_type,
+      body: inserted.body,
+      summaryId: inserted.summary_id,
+      metadata:
+        typeof inserted.metadata === "string"
+          ? (JSON.parse(inserted.metadata) as Record<string, unknown>)
+          : (inserted.metadata ?? {}),
+      createdAt: inserted.created_at,
+    },
   };
 }
 
@@ -418,7 +487,9 @@ export async function saveMeetingSummary(
 
   const generationLatencyMs = Math.max(
     0,
-    Math.round(pickNumber(body, "generationLatencyMs", "generation_latency_ms") ?? 0),
+    Math.round(
+      pickNumber(body, "generationLatencyMs", "generation_latency_ms") ?? 0,
+    ),
   );
   const isMock = pickBoolean(body, "isMock", "is_mock") ?? false;
   const modelName = pickString(body, "modelName", "model_name") ?? null;

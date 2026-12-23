@@ -229,8 +229,10 @@ export const talkApi = {
   answerCall: (callId: string, action: "accept" | "decline") =>
     post<{ call: Call }>(`/api/calls/${callId}`, { action }),
   /** Heartbeat the roster and publish my mute / camera state. */
-  callPresence: (callId: string, state: { muted?: boolean; camera?: boolean }) =>
-    post<object>(`/api/calls/${callId}`, { action: "presence", ...state }),
+  callPresence: (
+    callId: string,
+    state: { muted?: boolean; camera?: boolean },
+  ) => post<object>(`/api/calls/${callId}`, { action: "presence", ...state }),
   /** `to` addresses one peer of a mesh call; omit it for the 1:1 path. */
   signal: (callId: string, payload: unknown, to?: string | null) =>
     post<object>(`/api/calls/${callId}`, { action: "signal", payload, to }),
@@ -242,9 +244,10 @@ export const talkApi = {
   incomingCall: () => json<{ call: Call | null }>("/api/calls/incoming"),
 
   /** Sign-in by QR: the signed-out device creates a ticket and polls it. */
-  qrCreate: () => post<{ code: string; ttl: number }>("/api/auth/qr", {
-    action: "create",
-  }),
+  qrCreate: () =>
+    post<{ code: string; ttl: number }>("/api/auth/qr", {
+      action: "create",
+    }),
   qrPoll: (code: string) =>
     post<{
       status: "pending" | "approved" | "rejected" | "expired";
@@ -267,8 +270,7 @@ export const talkApi = {
     post<object>(`/api/presence?state=${state}`),
 
   pushKey: () => json<{ key: string | null }>("/api/push"),
-  pushSubscribe: (sub: PushSubscriptionJSON) =>
-    post<object>("/api/push", sub),
+  pushSubscribe: (sub: PushSubscriptionJSON) => post<object>("/api/push", sub),
   pushUnsubscribe: (endpoint: string) =>
     post<object>("/api/push", { endpoint }, "DELETE"),
 
@@ -290,6 +292,53 @@ export const talkApi = {
     json<{ meetings: import("@/lib/pilot/types").PilotMeetingListItem[] }>(
       "/api/meetings",
     ),
+  createMeeting: (title?: string) =>
+    post<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(
+      "/api/meetings",
+      title ? { title } : {},
+    ),
+  meeting: (meetingId: string) =>
+    json<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(
+      `/api/meetings/${meetingId}`,
+    ),
+  joinMeeting: (body: { meetingId?: string; roomCode?: string }) =>
+    post<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(
+      "/api/meetings/join",
+      body,
+    ),
+  endMeeting: (meetingId: string) =>
+    post<{
+      meeting: import("@/lib/pilot/types").PilotMeetingDetail;
+      summary: import("@/lib/pilot/types").PilotMeetingSummary;
+    }>(`/api/meetings/${meetingId}/end`),
+  leaveMeeting: (meetingId: string) =>
+    post<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(
+      `/api/meetings/${meetingId}/leave`,
+    ),
+  meetingSignals: (meetingId: string, after: number) =>
+    json<{
+      meeting: import("@/lib/pilot/types").PilotMeetingDetail;
+      signals: import("@/lib/pilot/types").PilotMeetingSignal[];
+    }>(`/api/meetings/${meetingId}/signals?after=${after}`),
+  sendMeetingSignal: (
+    meetingId: string,
+    payload: Record<string, unknown>,
+    to?: string | null,
+  ) =>
+    post<{ ok: true; id: number }>(`/api/meetings/${meetingId}/signals`, {
+      payload,
+      to: to ?? null,
+    }),
+  meetingMessages: (meetingId: string) =>
+    json<{
+      channel?: { id: string; title: string; kind: string };
+      messages: import("@/lib/pilot/types").PilotChannelMessage[];
+    }>(`/api/meetings/${meetingId}/messages`),
+  sendMeetingMessage: (meetingId: string, body: string) =>
+    post<{ message: import("@/lib/pilot/types").PilotChannelMessage }>(
+      `/api/meetings/${meetingId}/messages`,
+      { body },
+    ),
   meetingSummary: (meetingId: string) =>
     json<import("@/lib/pilot/types").PilotMeetingSummary>(
       `/api/meetings/${meetingId}/summary`,
@@ -305,11 +354,21 @@ export const talkApi = {
     json<{ channels: import("@/lib/pilot/types").PilotChannel[] }>(
       "/api/channels",
     ),
+  createChannel: (title: string) =>
+    post<{ channel: import("@/lib/pilot/types").PilotChannel }>(
+      "/api/channels",
+      { title },
+    ),
   channelMessages: (channelId: string) =>
     json<{
       channel: { id: string; title: string; kind: string };
       messages: import("@/lib/pilot/types").PilotChannelMessage[];
     }>(`/api/channels/${channelId}/messages`),
+  sendChannelMessage: (channelId: string, body: string) =>
+    post<{ message: import("@/lib/pilot/types").PilotChannelMessage }>(
+      `/api/channels/${channelId}/messages`,
+      { body },
+    ),
 };
 
 export type SignalPayload =

@@ -16,9 +16,21 @@
   color: var(--pilot-text);
   background-color: var(--pilot-bg);
   background-image:
-    radial-gradient(circle at 15% 15%, rgba(14, 165, 233, 0.16), transparent 38%),
-    radial-gradient(circle at 85% 20%, rgba(99, 102, 241, 0.14), transparent 36%),
-    radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.12), transparent 40%);
+    radial-gradient(
+      circle at 15% 15%,
+      rgba(14, 165, 233, 0.16),
+      transparent 38%
+    ),
+    radial-gradient(
+      circle at 85% 20%,
+      rgba(99, 102, 241, 0.14),
+      transparent 36%
+    ),
+    radial-gradient(
+      circle at 50% 90%,
+      rgba(16, 185, 129, 0.12),
+      transparent 40%
+    );
   font-family: "Vazirmatn", "Vazir", system-ui, sans-serif;
 }
 
@@ -564,8 +576,131 @@
   padding: 10px;
 }
 
+.pilot-cta-inline {
+  width: auto;
+  margin-top: 0;
+  padding: 10px 16px;
+  white-space: nowrap;
+}
+
+.pilot-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.pilot-join-banner,
+.pilot-home-card,
+.pilot-room,
+.pilot-room-chat,
+.pilot-stage {
+  background: var(--pilot-card);
+  border: 1px solid var(--pilot-line);
+  border-radius: 20px;
+  padding: 16px;
+}
+
+.pilot-join-banner {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.pilot-join-banner code,
+.pilot-room-link code {
+  display: block;
+  margin-top: 6px;
+  color: #7dd3fc;
+  word-break: break-all;
+}
+
+.pilot-home-card .pilot-cta {
+  margin-top: 16px;
+}
+
+.pilot-composer {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pilot-composer .pilot-input {
+  flex: 1;
+}
+
+.pilot-room-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.pilot-room-link {
+  min-width: min(420px, 100%);
+}
+
+.pilot-room-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr;
+  gap: 16px;
+}
+
+.pilot-stage {
+  display: grid;
+  gap: 12px;
+}
+
+.pilot-tile {
+  position: relative;
+  background: #020617;
+  border-radius: 16px;
+  overflow: hidden;
+  min-height: 180px;
+}
+
+.pilot-tile video {
+  width: 100%;
+  height: 220px;
+  object-fit: cover;
+  background: #020617;
+}
+
+.pilot-tile span {
+  position: absolute;
+  inset-inline-start: 10px;
+  bottom: 10px;
+  background: rgba(2, 6, 23, 0.7);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.pilot-room-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pilot-room-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 420px;
+}
+
+.pilot-room-messages {
+  flex: 1;
+  overflow: auto;
+  max-height: 420px;
+}
+
 @media (max-width: 860px) {
-  .pilot-workspace {
+  .pilot-workspace,
+  .pilot-room-grid {
     grid-template-columns: 1fr;
   }
 }

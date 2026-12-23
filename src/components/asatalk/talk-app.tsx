@@ -13,7 +13,7 @@ import { useTalkStore } from "@/stores/talk-store";
 import { PilotLogin } from "@/components/pilot/pilot-login";
 import { PilotWorkspace } from "@/components/pilot/pilot-workspace";
 
-export function TalkApp(_props: { joinRef?: string } = {}) {
+export function TalkApp({ joinRef }: { joinRef?: string } = {}) {
   const qc = useQueryClient();
   const { user, setUser, setSettings } = useTalkStore();
   const [ready, setReady] = useState(false);
@@ -69,5 +69,11 @@ export function TalkApp(_props: { joinRef?: string } = {}) {
     return <PilotLogin onLogin={onLogin} />;
   }
 
-  return <PilotWorkspace user={user} onLogout={() => void onLogout()} />;
+  return (
+    <PilotWorkspace
+      user={user}
+      onLogout={() => void onLogout()}
+      joinRef={joinRef}
+    />
+  );
 }
