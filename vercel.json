@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "npm install",
-  "buildCommand": "npx turbo run build --filter=asameet && node scripts/hoist-asameet-output.mjs"
+  "buildCommand": "node apps/asameet/scripts/prepare-assets.mjs && next build"
 }

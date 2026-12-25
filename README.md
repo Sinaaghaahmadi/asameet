@@ -43,7 +43,7 @@ npm run dev:asatalk   # http://localhost:3001
 
 Supabase Free Tier · LiveKit Cloud Free Tier · Supabase Storage یا Cloudflare R2 رایگان · Vercel Hobby.
 
-پروژهٔ فعلی Vercel آسامیت از ریشهٔ مخزن ساخته می‌شود؛ اسکریپت `scripts/hoist-asameet-output.mjs` خروجی `apps/asameet/.next` را به ریشه منتقل می‌کند. در صورت تمایل می‌توان Root Directory را روی `apps/asameet` گذاشت. آساتاک پروژهٔ جدا با Root Directory برابر `apps/asatalk` است.
+پروژهٔ فعلی Vercel آسامیت از ریشهٔ مخزن ساخته می‌شود. `src` و `public` در ریشه به `apps/asameet` پیوند خورده‌اند تا خروجی Next.js در `./.next` ساخته شود. آساتاک پروژهٔ جدا با Root Directory برابر `apps/asatalk` است.
 
 متغیرها در [`.env.example`](.env.example) آمده‌اند. هیچ کلید پولی لازم نیست.
 

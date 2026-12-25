@@ -16,7 +16,7 @@
     "dev:asameet": "turbo run dev --filter=asameet",
     "dev:asatalk": "turbo run dev --filter=asatalk",
     "build": "turbo run build",
-    "build:vercel": "turbo run build --filter=asameet && node scripts/hoist-asameet-output.mjs",
+    "build:vercel": "node apps/asameet/scripts/prepare-assets.mjs && next build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
