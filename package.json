@@ -16,10 +16,16 @@
     "dev:asameet": "turbo run dev --filter=asameet",
     "dev:asatalk": "turbo run dev --filter=asatalk",
     "build": "turbo run build",
+    "build:vercel": "turbo run build --filter=asameet && node scripts/hoist-asameet-output.mjs",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "seed": "npm run seed --workspace=@asa/db"
+  },
+  "dependencies": {
+    "next": "^16.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "turbo": "^2.5.8",
