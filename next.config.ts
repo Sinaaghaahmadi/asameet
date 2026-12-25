@@ -1,18 +1,16 @@
 import type { NextConfig } from "next";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-// Build targets:
-//   VERCEL=1  → Vercel's own builder (must NOT use standalone output: it
-//               relocates the node-file-trace manifests and the builder then
-//               fails with ENOENT next-server.js.nft.json)
-//   otherwise → self-hosted Node/Docker, which needs standalone
-//
-// The old STATIC_EXPORT target (GitHub Pages demo with an in-browser fake
-// API) was retired when real accounts arrived: the app now requires the
-// server API on every screen past the landing page.
+// The live Vercel project builds from the repository root. `src` and `public`
+// are symlinks to apps/asameet so the Next.js output is produced at `./.next`.
 const isVercel = process.env.VERCEL === "1";
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+const root = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
+  transpilePackages: ["@asa/auth", "@asa/db", "@asa/ui"],
+  outputFileTracingRoot: root,
   ...(isVercel ? {} : { output: "standalone" as const }),
   ...(basePath ? { basePath } : {}),
   async headers() {

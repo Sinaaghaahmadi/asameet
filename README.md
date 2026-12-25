@@ -1,72 +1,57 @@
 <div align="center">
-  <img src="public/logo.png" width="96" alt="Asameet logo" />
+  <img src="apps/asameet/public/logo.png" width="96" alt="Asameet logo" />
 
-  # آسامیت | Asameet
+  # خانوادهٔ آسا | Asa
 
-  **بستر هوشمند گفت‌وگو** — The Intelligent Conversation Platform
+  **آسامیت + آساتاک** روی یک مونوریپوی Turborepo و یک اسکیمای مشترک Supabase Postgres.
 
-  پیام‌رسانی به روانی تلگرام + جلسات آنلاین به قدرت گوگل‌میت + دستیار هوش مصنوعی
-
-  تهیه شده با ❤️ توسط ایرانی‌ها — گروه برنامه‌نویسی آ
 </div>
 
 ---
 
-## پنج خروجی محصول
+## ساختار
 
-| # | خروجی | مسیر / نحوه دسترسی |
-|---|-------|---------------------|
-| ۱ | **سایت معرفی محصول** | صفحه فرود در `/` (هیرو، ویژگی‌ها، تعرفه، FAQ، درباره ما، تماس) |
-| ۲ | **محصول PWA** | همان دامنه — قابل نصب روی اندروید/iOS (`manifest.webmanifest` + Service Worker) |
-| ۳ | **نسخه اندروید محصول** | `mobile/asameet` + گیت‌هاب اکشن `Build Android APKs` |
-| ۴ | **پنل مدیریت** | تب «مدیریت» برای حساب مدیر — کنترل و نظارت، نمودار، خروجی اکسل |
-| ۵ | **آساتاک — پیام‌رسان و تماس (شبیه تلگرام)** | `/talk` — گروه، کانال، پیام صوتی/ویدئویی، استیکر، تماس WebRTC، چند حساب، تنظیمات کامل — [docs/ASATALK.md](docs/ASATALK.md) |
-| ۶ | **اپ اندروید آساتاک** | `mobile/asameet-messenger` — پوستهٔ Capacitor روی `/talk` |
+```
+apps/asameet     جلسات، کلاس، مدیریت، صفحهٔ معرفی، اتاق /meet/[link]
+apps/asatalk     پیام‌رسان و تماس تلگرام‌گونه
+packages/ui      کیت رابط راست‌به‌چپ، تاریک/روشن، الهام‌گرفته از تلگرام
+packages/auth    ورود نام کاربری/ایمیل + رمز؛ رابط آماده برای کاوه‌نگار
+packages/db      RPC مشترک، مهاجرت‌ها، seed
+```
 
-## نسخهٔ زنده
+## ورود
 
-- **محصول (Vercel):** https://asameet.vercel.app — با هر push روی `main` خودکار build و منتشر می‌شود
-- **آساتاک:** https://asameet.vercel.app/talk
+فقط کاربران واردشده. اتاق `/meet/[link]` و همهٔ APIهای داده بدون نشست `401` می‌دهند. مهمان نمی‌تواند وارد جلسه شود.
 
-## حساب کاربری
-
-ثبت‌نام واقعی با نام کاربری و رمز عبور از خود اپ انجام می‌شود (دکمهٔ «ثبت‌نام» در مودال ورود). رمزها با bcrypt هش می‌شوند، نشست‌ها در کوکی امن `httpOnly` نگه‌داری می‌شوند و داده‌ها در Postgres (Supabase) ماندگارند. **اولین حسابی که ساخته شود، مدیر بستر است** و تب «مدیریت» را می‌بیند.
+روش P0: **نام کاربری یا ایمیل + رمز عبور**. پیامک کاوه‌نگار بعداً از همان رابط provider وصل می‌شود.
 
 ## اجرای محلی
 
 ```bash
+cp .env.example apps/asameet/.env.local
+cp .env.example apps/asatalk/.env.local
+# ASA_SUPABASE_URL و ASA_SUPABASE_ANON_KEY را از پروژهٔ رایگان Supabase بگذارید
 npm install
-npm run dev          # http://localhost:3000
+ASA_ALLOW_SEED=1 npm run seed   # نیاز به DATABASE_URL؛ فقط پایگاه محلی
+npm run dev:asameet   # http://localhost:3000
+npm run dev:asatalk   # http://localhost:3001
 ```
 
-نکته: اپ به پایگاه‌دادهٔ ابری متصل است (پیکربندی در `src/lib/server/api.ts`)، پس اجرای محلی هم با داده‌های واقعی کار می‌کند.
+حساب‌های آزمایشی: [docs/P0_TEST_USERS.md](docs/P0_TEST_USERS.md)
 
-## تکنولوژی
+## زیرساخت رایگان
 
-Next.js 16 (App Router) · TypeScript 5 strict · Tailwind CSS 4 · Framer Motion · Zustand · TanStack Query · Radix UI · Recharts · Postgres (Supabase، توابع SECURITY DEFINER) · PWA · Capacitor (Android) · Anthropic Claude (دستیار هوشمند)
+Supabase Free Tier · LiveKit Cloud Free Tier · Supabase Storage یا Cloudflare R2 رایگان · Vercel Hobby.
 
-## ساختار
+پروژهٔ فعلی Vercel آسامیت از ریشهٔ مخزن ساخته می‌شود. `src` و `public` در ریشه به `apps/asameet` پیوند خورده‌اند تا خروجی Next.js در `./.next` ساخته شود. آساتاک پروژهٔ جدا با Root Directory برابر `apps/asatalk` است.
 
+متغیرها در [`.env.example`](.env.example) آمده‌اند. هیچ کلید پولی لازم نیست.
+
+## کیفیت
+
+```bash
+npm run typecheck
+npm run lint
+npm run test
+npm run build
 ```
-src/app              # لایه‌بندی، صفحه اصلی (SPA تک‌مسیره)، globals.css، API routes
-src/components       # landing / shared / messenger / calls / meetings / admin / ui
-src/lib              # i18n (fa,en,fr,de,ar) · types · server/api (پل به دیتابیس) · utils
-src/stores           # Zustand
-supabase/migrations  # اسکیمای Postgres و توابع API (SECURITY DEFINER)
-mobile               # دو اپ اندروید Capacitor
-docs                 # پرامپت محصول، استقرار، اندروید، سیستم طراحی
-```
-
-## هوش مصنوعی
-
-مسیر `/api/ai` سه حالت دارد: **صورت‌جلسه**، **خلاصه جلسه** و **هم‌فکری**. با تنظیم
-`ANTHROPIC_API_KEY` از مدل Claude استفاده می‌شود؛ بدون کلید، خروجی دموی آماده برمی‌گردد
-تا ارائه عمومی بدون هزینه هم کار کند.
-
-## استقرار
-
-- **Vercel:** بدون تنظیمات اضافه (`vercel.json` آماده است) — استقرار فعلی
-- **سرور و دامنه نهایی:** `docker compose up -d` + نمونه کانفیگ `nginx.conf.example` — راهنمای کامل در [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
-- **اندروید:** راهنمای ساخت APK در [docs/ANDROID.md](docs/ANDROID.md)
-
-مستندات بیشتر: [برندبوک](docs/BRAND_BOOK.md) · [سیستم طراحی](docs/DESIGN_SYSTEM.md) · [پرامپت طراحی UI/UX](docs/DESIGN_PROMPT.md) · [پرامپت ساخت ۲٫۰](docs/BUILD_PROMPT.md) · [آساتاک](docs/ASATALK.md) · [پرامپت محصول نسخهٔ ۱](docs/ASAMEET_PROMPT.md) · [آساتاک](docs/ASATALK.md)

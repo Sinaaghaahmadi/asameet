@@ -9,6 +9,9 @@ out/
 build/
 next-env.d.ts
 
+# turbo
+.turbo/
+
 # database
 db/*.db
 db/*.db-journal
@@ -26,6 +29,8 @@ npm-debug.log*
 .env.development.local
 .env.test.local
 .env.production.local
+apps/**/.env
+apps/**/.env.local
 
 # vercel
 .vercel
@@ -36,3 +41,8 @@ npm-debug.log*
 # android build outputs
 mobile/**/android/
 mobile/**/node_modules/
+apps/**/mobile/**/android/
+apps/**/mobile/**/node_modules/
+
+# test
+coverage/

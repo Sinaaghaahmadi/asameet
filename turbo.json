@@ -1,0 +1,40 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalPassThroughEnv": [
+    "VERCEL",
+    "VERCEL_ENV",
+    "VERCEL_URL",
+    "NEXT_PUBLIC_APP_URL",
+    "NEXT_PUBLIC_BASE_PATH",
+    "NEXT_PUBLIC_TURN_URL",
+    "NEXT_PUBLIC_TURN_USER",
+    "NEXT_PUBLIC_TURN_PASS",
+    "ASA_SUPABASE_URL",
+    "ASA_SUPABASE_ANON_KEY",
+    "ASAMEET_SUPABASE_URL",
+    "ASAMEET_SUPABASE_ANON_KEY",
+    "ASATALK_SUPABASE_URL",
+    "ASATALK_SUPABASE_ANON_KEY",
+    "ANTHROPIC_API_KEY",
+    "ASAMEET_AI_MODEL",
+    "LIVEKIT_URL",
+    "LIVEKIT_API_KEY",
+    "LIVEKIT_API_SECRET"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "lint": {},
+    "typecheck": {},
+    "test": {},
+    "seed": {
+      "cache": false
+    }
+  }
+}
