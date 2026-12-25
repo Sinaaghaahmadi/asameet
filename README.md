@@ -32,7 +32,7 @@ cp .env.example apps/asameet/.env.local
 cp .env.example apps/asatalk/.env.local
 # ASA_SUPABASE_URL و ASA_SUPABASE_ANON_KEY را از پروژهٔ رایگان Supabase بگذارید
 npm install
-npm run seed          # نیاز به DATABASE_URL
+ASA_ALLOW_SEED=1 npm run seed   # نیاز به DATABASE_URL؛ فقط پایگاه محلی
 npm run dev:asameet   # http://localhost:3000
 npm run dev:asatalk   # http://localhost:3001
 ```

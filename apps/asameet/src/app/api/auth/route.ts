@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { clientIpFromHeaders } from "@asa/auth";
 import {
   ApiError,
   accountTokens,
@@ -26,11 +27,7 @@ interface AuthResult {
  * username only locks out their own address, not the account's owner.
  */
 function clientKey(req: NextRequest): string {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-    req.headers.get("x-real-ip") ||
-    "unknown";
-  return createHash("sha256").update(ip).digest("hex").slice(0, 32);
+  return createHash("sha256").update(clientIpFromHeaders(req.headers)).digest("hex").slice(0, 32);
 }
 
 /**

@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { clientIpFromHeaders } from "@asa/auth";
 import {
   ApiError,
   accountTokens,
@@ -29,12 +30,8 @@ import type { User } from "@/lib/types";
 
 /** Stable, opaque per-browser key derived from the address, not from a cookie. */
 function clientKey(req: NextRequest): string {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-    req.headers.get("x-real-ip") ||
-    "unknown";
   return createHash("sha256")
-    .update(`${ip}:${userAgentOf(req)}`)
+    .update(`${clientIpFromHeaders(req.headers)}:${userAgentOf(req)}`)
     .digest("hex")
     .slice(0, 32);
 }

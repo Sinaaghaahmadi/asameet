@@ -34,6 +34,7 @@ describe("P0 security", () => {
     const ai = readFileSync(path.join(ROOT, "src/app/api/ai/route.ts"), "utf8");
     expect(meeting).toContain("requireToken");
     expect(token).toContain("requireToken");
+    expect(token).toContain("api_meeting_action");
     expect(ai).toContain("requireToken");
   });
 });

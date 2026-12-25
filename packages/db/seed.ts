@@ -15,6 +15,13 @@ import {
 async function main() {
   const databaseUrl = process.env.DATABASE_URL || process.env.ASA_DATABASE_URL;
   console.log(formatSeedReport());
+  if (process.env.ASA_ALLOW_SEED !== "1") {
+    console.error(
+      "\nRefusing to write seed accounts. Set ASA_ALLOW_SEED=1 for a local or disposable database only.",
+    );
+    process.exitCode = 1;
+    return;
+  }
   if (!databaseUrl) {
     console.error(
       "\nDATABASE_URL is not set. The account list above is the source of truth; set DATABASE_URL to write it into Postgres.",
@@ -23,9 +30,12 @@ async function main() {
     return;
   }
 
+  const local = /localhost|127\.0\.0\.1/.test(databaseUrl);
   const client = new pg.Client({
     connectionString: databaseUrl,
-    ssl: databaseUrl.includes("localhost") ? undefined : { rejectUnauthorized: false },
+    ssl: local
+      ? undefined
+      : { rejectUnauthorized: process.env.ASA_DB_SSL_INSECURE !== "1" },
   });
   await client.connect();
   try {
@@ -33,20 +43,22 @@ async function main() {
     const ids = new Map<string, string>();
 
     for (const user of SEED_USERS) {
-      const result = await client.query<{ id: string }>(
+      const inserted = await client.query<{ id: string }>(
         `insert into app.users (username, email, display_name, password_hash, role, bio)
          values ($1, $2, $3, extensions.crypt($4, extensions.gen_salt('bf', 10)), $5, $6)
-         on conflict (username) do update set
-           email = excluded.email,
-           display_name = excluded.display_name,
-           password_hash = excluded.password_hash,
-           role = excluded.role,
-           bio = excluded.bio,
-           is_suspended = false
+         on conflict (username) do nothing
          returning id`,
         [user.username, user.email, user.displayName, user.password, user.role, user.bio],
       );
-      ids.set(user.username, result.rows[0].id);
+      const existing =
+        inserted.rows[0] ??
+        (
+          await client.query<{ id: string }>("select id from app.users where username = $1", [
+            user.username,
+          ])
+        ).rows[0];
+      if (!existing) throw new Error(`seed user ${user.username} was not created`);
+      ids.set(user.username, existing.id);
     }
 
     for (const chat of SEED_CHATS) {

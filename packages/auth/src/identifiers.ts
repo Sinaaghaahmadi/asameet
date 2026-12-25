@@ -19,10 +19,14 @@ export function isStrongPassword(password: string): boolean {
   return password.length >= 8 && password.length <= 128;
 }
 
+/** Trust forwarding headers only behind Vercel or an explicit reverse proxy. */
+export function clientIpFromHeaders(headers: Headers): string {
+  const trustProxy = process.env.VERCEL === "1" || process.env.ASA_TRUST_PROXY === "1";
+  if (!trustProxy) return "direct";
+  const forwarded = headers.get("x-forwarded-for")?.split(",")[0].trim();
+  return (forwarded || headers.get("x-real-ip") || "unknown").slice(0, 64);
+}
+
 export function clientKeyFromHeaders(headers: Headers): string {
-  const ip =
-    headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-    headers.get("x-real-ip") ||
-    "unknown";
-  return ip.slice(0, 64);
+  return clientIpFromHeaders(headers);
 }

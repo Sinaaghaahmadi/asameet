@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseLoginIdentifier, isStrongPassword } from "./identifiers";
+import { parseLoginIdentifier, isStrongPassword, clientIpFromHeaders } from "./identifiers";
 import { enabledAuthMethods, getOtpProvider, getPasswordProvider } from "./providers";
 import { hasSessionCookie, isPublicApiPath, isProtectedPage } from "./gates";
 
@@ -20,6 +20,21 @@ describe("password auth identifiers", () => {
   it("requires passwords of at least 8 characters", () => {
     expect(isStrongPassword("short")).toBe(false);
     expect(isStrongPassword("AsaP0!Sara2026")).toBe(true);
+  });
+
+  it("ignores spoofable forwarding headers unless a proxy is trusted", () => {
+    const headers = new Headers({ "x-forwarded-for": "203.0.113.9" });
+    const previousVercel = process.env.VERCEL;
+    const previousTrust = process.env.ASA_TRUST_PROXY;
+    delete process.env.VERCEL;
+    delete process.env.ASA_TRUST_PROXY;
+    expect(clientIpFromHeaders(headers)).toBe("direct");
+    process.env.ASA_TRUST_PROXY = "1";
+    expect(clientIpFromHeaders(headers)).toBe("203.0.113.9");
+    if (previousVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previousVercel;
+    if (previousTrust === undefined) delete process.env.ASA_TRUST_PROXY;
+    else process.env.ASA_TRUST_PROXY = previousTrust;
   });
 });
 

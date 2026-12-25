@@ -2,6 +2,7 @@ export {
   parseLoginIdentifier,
   isStrongPassword,
   clientKeyFromHeaders,
+  clientIpFromHeaders,
   type LoginIdentifier,
 } from "./identifiers";
 export {
