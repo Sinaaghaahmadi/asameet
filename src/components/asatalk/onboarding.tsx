@@ -116,6 +116,8 @@ export function Onboarding({
     } catch (e) {
       if (locale !== "fa" || !(e instanceof TalkApiError)) {
         fail(e);
+      } else if (e.code === "delivery_paused") {
+        setDeliveryError("ارسال کد ورود پایلوت هنوز فعال نشده است.");
       } else if (e.status === 403 || e.code === "invite_required") {
         setDeliveryError("برای ورود، از مدیر تیم بخواهید دعوت‌نامه‌تان را بررسی کند.");
       } else if (e.status === 429) {

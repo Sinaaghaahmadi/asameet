@@ -11,6 +11,9 @@ import {
   userAgentOf,
   MAX_ACCOUNTS,
 } from "@/lib/server/api";
+import { asciiDigits, isEmail, normalizeEmail } from "@/lib/server/crypto-auth";
+import { neonConfigured } from "@/lib/server/neon";
+import { requestEmailAuth, verifyEmailOtp } from "@/lib/server/pilot-auth";
 import type { User } from "@/lib/types";
 
 // Only invited identifiers can request or verify a code.
@@ -44,10 +47,39 @@ export async function POST(req: NextRequest) {
       code?: string;
       displayName?: string;
     } | null;
+    const normalizedCode =
+      typeof body?.code === "string"
+        ? asciiDigits(body.code).replace(/\s+/g, "")
+        : undefined;
     if (typeof body?.identifier !== "string" || !body.identifier.trim() ||
-        (body.code !== undefined && (typeof body.code !== "string" || !/^\d{6}$/.test(body.code)))) throw new ApiError("bad_request", 400);
+        (body.code !== undefined && (typeof body.code !== "string" || !/^\d{6}$/.test(normalizedCode ?? "")))) throw new ApiError("bad_request", 400);
     const identifier = normalize(body.identifier);
 
+    if (neonConfigured() && isEmail(normalizeEmail(identifier))) {
+      if (!body.code) {
+        const result = await requestEmailAuth(req, identifier);
+        return NextResponse.json({
+          kind: "email",
+          known: true,
+          ttl: result.ttl,
+          identifier: result.email,
+          ...(result.previewOtp ? { previewOtp: result.previewOtp } : {}),
+          ...(result.previewMagicLink
+            ? { previewMagicLink: result.previewMagicLink }
+            : {}),
+        });
+      }
+      const data = await verifyEmailOtp(req, identifier, normalizedCode ?? "");
+      const existing = await accountTokens();
+      const others = existing.filter((token) => token !== data.token);
+      const res = attachSession(
+        NextResponse.json({ user: data.user, isNew: data.isNew }),
+        data.token,
+      );
+      return attachAccounts(res, [data.token, ...others]);
+    }
+
+    if (neonConfigured()) throw new ApiError("invite_required", 403);
     const invited = (process.env.ASATALK_PILOT_INVITES ?? "")
       .split(",").map(normalize).filter(Boolean);
     if (!invited.length || !process.env.ASATALK_SUPABASE_URL?.trim() ||
@@ -95,7 +127,7 @@ export async function POST(req: NextRequest) {
       "api_otp_verify",
       {
         p_identifier: identifier,
-        p_code: body.code,
+        p_code: normalizedCode ?? body.code,
         p_display_name: body.displayName ?? null,
         p_user_agent: userAgentOf(req),
       },
