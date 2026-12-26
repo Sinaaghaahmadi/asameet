@@ -50,6 +50,10 @@ export async function POST(req: NextRequest) {
 
     const invited = (process.env.ASATALK_PILOT_INVITES ?? "")
       .split(",").map(normalize).filter(Boolean);
+    if (!invited.length || !process.env.ASATALK_SUPABASE_URL?.trim() ||
+        !process.env.ASATALK_SUPABASE_ANON_KEY?.trim()) {
+      throw new ApiError("delivery_unavailable", 503);
+    }
     if (!invited.includes(identifier)) throw new ApiError("invite_required", 403);
     if (!body.code) {
       const webhook = process.env.ASATALK_OTP_WEBHOOK_URL;
