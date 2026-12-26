@@ -122,7 +122,7 @@ export function Onboarding({
         setDeliveryError("تعداد درخواست‌ها زیاد است. کمی صبر کنید و دوباره تلاش کنید.");
       } else if (e.status >= 500 || e.code === "otp_unavailable") {
         const channel = detectKind(identifier) === "email" ? "ایمیل" : "پیامک";
-        setDeliveryError(`ارسال کد با ${channel} فعلاً در دسترس نیست. کمی بعد دوباره تلاش کنید یا با نام کاربری و رمز عبور وارد شوید.`);
+        setDeliveryError(`ارسال کد با ${channel} فعلاً در دسترس نیست. کمی بعد دوباره تلاش کنید.`);
       } else {
         fail(e);
       }
@@ -137,7 +137,13 @@ export function Onboarding({
     return () => window.clearTimeout(id);
   }, [step, ttl]);
 
+  useEffect(() => {
+    if (step === "otp" && !busy && !code) codeRef.current?.focus();
+  }, [step, busy, code]);
+
   async function verify(full: string) {
+    if (busy || !/^\d{6}$/.test(full)) return;
+    setDeliveryError("");
     setBusy(true);
     try {
       const { user, isNew } = await talkApi.otpVerify(identifier, full);
@@ -394,6 +400,7 @@ export function Onboarding({
                 size="lg"
                 className="h-[48px] w-full"
                 type="button"
+                disabled={busy}
                 onClick={() => setStep("qr")}
               >
                 <QrCode className="size-4" /> {t("talk.onboard.qr")}
