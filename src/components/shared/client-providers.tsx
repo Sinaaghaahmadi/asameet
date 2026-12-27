@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ThemeProvider } from "next-themes";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "sonner";
+import { PwaInstallProvider } from "@/components/shared/pwa-install-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { I18nProvider } from "@/lib/i18n";
 import { useAppStore } from "@/stores/app-store";
@@ -48,7 +49,7 @@ export function ClientProviders({ children }: { children: React.ReactNode }) {
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
         <I18nProvider>
           <TooltipProvider delayDuration={300}>
-            {children}
+            <PwaInstallProvider>{children}</PwaInstallProvider>
             <Toaster position="top-center" richColors dir="rtl" />
           </TooltipProvider>
         </I18nProvider>
