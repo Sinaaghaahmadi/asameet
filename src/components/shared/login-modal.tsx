@@ -1,5 +1,6 @@
 "use client";
 
+import { authErrorKey } from "@/lib/auth-feedback";
 import { apiFetch } from "@/lib/client-api";
 
 import { useState } from "react";
@@ -15,17 +16,6 @@ import type { User } from "@/lib/types";
 
 type Mode = "login" | "signup";
 
-const KNOWN_ERRORS = new Set([
-  "invalid_credentials",
-  "username_taken",
-  "invalid_username",
-  "weak_password",
-  "invalid_display_name",
-  "too_many_attempts",
-  "suspended",
-  "server_error",
-]);
-
 export function LoginModal() {
   const t = useT();
   const { showLoginModal, setShowLoginModal, login } = useAppStore();
@@ -34,8 +24,10 @@ export function LoginModal() {
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [errorKey, setErrorKey] = useState<string>();
 
   async function submit() {
+    setErrorKey(undefined);
     setLoading(true);
     try {
       const res = await apiFetch("/api/auth", {
@@ -49,15 +41,14 @@ export function LoginModal() {
       });
       const data = (await res.json().catch(() => ({}))) as { user?: User; error?: string };
       if (!res.ok || !data.user) {
-        const code = data.error && KNOWN_ERRORS.has(data.error) ? data.error : "server_error";
-        toast.error(t(`login.errors.${code}`));
+        setErrorKey(authErrorKey(data.error, res.status, mode));
         return;
       }
       login(data.user);
       toast.success(`${t("login.welcome")} 👋 ${data.user.displayName}`);
       setPassword("");
     } catch {
-      toast.error(t("login.networkError"));
+      setErrorKey("login.networkError");
     } finally {
       setLoading(false);
     }
@@ -66,7 +57,14 @@ export function LoginModal() {
   const canSubmit = username.trim().length > 0 && password.length > 0 && !loading;
 
   return (
-    <Dialog open={showLoginModal} onOpenChange={setShowLoginModal}>
+    <Dialog
+      open={showLoginModal}
+      onOpenChange={(open) => {
+        if (loading) return;
+        setErrorKey(undefined);
+        setShowLoginModal(open);
+      }}
+    >
       <DialogContent className="max-w-md">
         <DialogHeader>
           <div className="mx-auto mb-2">
@@ -82,7 +80,12 @@ export function LoginModal() {
               key={m}
               role="tab"
               aria-selected={mode === m}
-              onClick={() => setMode(m)}
+              type="button"
+              disabled={loading}
+              onClick={() => {
+                setErrorKey(undefined);
+                setMode(m);
+              }}
               className={`rounded-lg px-3 py-2 text-sm font-bold transition-colors cursor-pointer ${
                 mode === m ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
               }`}
@@ -102,7 +105,11 @@ export function LoginModal() {
           {mode === "signup" ? (
             <Input
               value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
+              disabled={loading}
+              onChange={(e) => {
+                setDisplayName(e.target.value);
+                setErrorKey(undefined);
+              }}
               placeholder={t("login.displayName")}
               autoComplete="name"
               aria-label={t("login.displayName")}
@@ -112,7 +119,11 @@ export function LoginModal() {
           <div className="space-y-1">
             <Input
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              disabled={loading}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                setErrorKey(undefined);
+              }}
               placeholder={t("login.username")}
               autoComplete="username"
               aria-label={t("login.username")}
@@ -128,7 +139,11 @@ export function LoginModal() {
             <Input
               type="password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              disabled={loading}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setErrorKey(undefined);
+              }}
               placeholder={t("login.password")}
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
               aria-label={t("login.password")}
@@ -140,6 +155,11 @@ export function LoginModal() {
               <p className="px-1 text-[11px] leading-5 text-muted-foreground">{t("login.passwordHint")}</p>
             ) : null}
           </div>
+          {errorKey && (
+            <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {t(errorKey)}
+            </p>
+          )}
           <Button type="submit" className="w-full" disabled={!canSubmit}>
             {loading ? <Loader2 className="size-4 animate-spin" /> : null}
             {t(mode === "signup" ? "login.signupSubmit" : "login.submit")}
