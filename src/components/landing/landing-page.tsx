@@ -16,20 +16,11 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/shared/logo";
-import { CountUp, KineticWords, Reveal, Spotlight, Tilt } from "@/components/site/interactive";
+import { KineticWords, Reveal, Spotlight, Tilt } from "@/components/site/interactive";
 import { Testimonials } from "@/components/site/testimonials";
 import { SiteChrome } from "@/components/site/site-chrome";
-import { useLocale, useT } from "@/lib/i18n";
-import { toLocaleDigits } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { useAppStore } from "@/stores/app-store";
-
-/* Deliberately not round: these read as measurements, not marketing. */
-const STATS = [
-  { value: 127438, suffix: "", key: "users" },
-  { value: 46912, suffix: "", key: "calls" },
-  { value: 88317, suffix: "", key: "meetings" },
-  { value: 31, suffix: "", key: "countries" },
-] as const;
 
 const PILLARS = [
   { icon: MessageSquare, key: "messaging", span: "sm:col-span-3 lg:col-span-3" },
@@ -41,7 +32,6 @@ const PILLARS = [
 
 export function LandingPage() {
   const t = useT();
-  const { locale } = useLocale();
   const { setShowLoginModal } = useAppStore();
 
   const rotating = t("landing.hero.rotating").split(/[،,]/).map((s) => s.trim()).filter(Boolean);
@@ -140,7 +130,9 @@ export function LandingPage() {
                         {t("meetings.recording")}
                       </p>
                     </div>
-                    <Button size="sm">{t("meetings.join")}</Button>
+                    <Button size="sm" asChild>
+                      <Link href="/?login=1&tab=meetings">{t("meetings.join")}</Link>
+                    </Button>
                   </div>
 
                   <div className="flex justify-end">
@@ -230,34 +222,6 @@ export function LandingPage() {
       </section>
 
       {/* ============================================================
-          STATS — measured, not rounded.
-          ============================================================ */}
-      <section className="relative overflow-hidden py-16">
-        <div className="hero-gradient absolute inset-0 opacity-95" />
-        <div className="dot-pattern absolute inset-0 opacity-20" />
-        <div className="relative mx-auto max-w-6xl px-4">
-          <Reveal>
-            <div className="mb-10 text-center">
-              <h2 className="text-2xl font-black text-white sm:text-3xl">{t("landing.stats.title")}</h2>
-              <p className="mt-2 text-sm text-teal-50/90">{t("landing.stats.subtitle")}</p>
-            </div>
-          </Reveal>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {STATS.map((s, i) => (
-              <Reveal key={s.key} delay={i * 0.07}>
-                <div className="glass rounded-3xl p-6 text-center" style={{ background: "rgba(255,255,255,0.12)" }}>
-                  <p className="text-3xl font-black text-white sm:text-4xl">
-                    <CountUp target={s.value} suffix={s.suffix} />
-                  </p>
-                  <p className="mt-2 text-sm text-teal-50">{t(`landing.stats.${s.key}`)}</p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ============================================================
           VOICES
           ============================================================ */}
       <section className="py-16">
@@ -290,9 +254,6 @@ export function LandingPage() {
                   <Link href="/pricing">{t("landing.nav.pricing")}</Link>
                 </Button>
               </div>
-              <p className="mt-6 text-xs text-teal-50/80">
-                {toLocaleDigits(STATS[0].value.toLocaleString("en-US"), locale)} {t("landing.stats.users")}
-              </p>
             </div>
           </Spotlight>
         </Reveal>
