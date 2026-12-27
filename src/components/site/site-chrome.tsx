@@ -3,17 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Heart, Menu, MonitorSmartphone, MessageSquare, Smartphone, X } from "lucide-react";
+import { Heart, Menu, MonitorSmartphone, Smartphone, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { LogoWordmark } from "@/components/shared/logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { InteractiveBackground } from "@/components/site/interactive-bg";
-import { DesignSystemStrip } from "@/components/site/design-system-strip";
 import { useLocale, useT } from "@/lib/i18n";
 import { cn, toLocaleDigits } from "@/lib/utils";
-
-const RELEASES = "https://github.com/sinaaghaahmadi/asameet/releases";
 
 /** Marketing pages all sit inside this shell: living backdrop, nav, footer. */
 export function SiteChrome({ children }: { children: React.ReactNode }) {
@@ -132,7 +129,6 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
                 <li><Link href="/features" className="hover:text-primary">{t("landing.nav.features")}</Link></li>
                 <li><Link href="/pricing" className="hover:text-primary">{t("landing.nav.pricing")}</Link></li>
                 <li><Link href="/faq" className="hover:text-primary">{t("landing.nav.faq")}</Link></li>
-                <li><Link href="/design" className="hover:text-primary">{t("landing.nav.design")}</Link></li>
               </ul>
             </nav>
 
@@ -148,24 +144,20 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
             <div className="md:col-span-4">
               <h3 className="mb-3 text-sm font-bold">{t("landing.footer.downloadApp")}</h3>
               <div className="space-y-2">
-                <a href={RELEASES} className="glass-card flex items-center gap-3 p-3 text-sm font-medium focus-glow">
-                  <Smartphone className="size-5 text-primary icon-3d" />
-                  {t("landing.footer.androidApp")}
-                </a>
-                <a href={RELEASES} className="glass-card flex items-center gap-3 p-3 text-sm font-medium focus-glow">
-                  <MessageSquare className="size-5 text-primary icon-3d" />
-                  {t("landing.footer.messengerApp")}
-                </a>
-                <Link href="/?login=1" className="glass-card flex items-center gap-3 p-3 text-sm font-medium focus-glow">
+                <div className="glass-card flex flex-wrap items-center gap-3 p-3 text-sm font-medium">
+                  <Smartphone className="size-5 text-primary icon-3d" aria-hidden="true" />
+                  <span>{t("landing.footer.androidApp")}</span>
+                  <span className="ms-auto rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
+                    {t("landing.footer.androidComingSoon")}
+                  </span>
+                </div>
+                <Link href="/install" className="glass-card flex items-center gap-3 p-3 text-sm font-medium focus-glow">
                   <MonitorSmartphone className="size-5 text-primary icon-3d" />
                   {t("landing.footer.pwa")}
                 </Link>
               </div>
             </div>
           </div>
-
-          {/* The design system, visible where anyone can inspect it. */}
-          <DesignSystemStrip />
 
           <div className="mt-8 flex flex-col items-center gap-3 border-t border-border/60 pt-6 text-center text-sm text-muted-foreground sm:flex-row sm:justify-between sm:text-start">
             <p>
