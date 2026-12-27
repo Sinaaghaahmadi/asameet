@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { authErrorKey } from "@/lib/auth-feedback";
 import { talkApi, TalkApiError } from "@/lib/talk/api";
 import { useLocale, useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,13 @@ export function Onboarding({ onLogin, addAccount, onCancel }: { onLogin: (u: Use
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [errorKey, setErrorKey] = useState<string>();
+  const fieldId = useId();
+
+  function selectMode(next: typeof mode) {
+    setErrorKey(undefined);
+    setMode(next);
+  }
 
   useEffect(() => {
     if (mode) return;
@@ -36,17 +44,19 @@ export function Onboarding({ onLogin, addAccount, onCancel }: { onLogin: (u: Use
   }, [mode]);
 
   async function submit() {
-    if (!username.trim() || !password) return;
+    if (!mode || busy || !username.trim() || !password) return;
+    setErrorKey(undefined);
     setBusy(true);
     try {
       const { user } = mode === "signup" ? await talkApi.signup(username.trim(), password, displayName.trim() || username.trim()) : await talkApi.login(username.trim(), password);
+      if (!user) {
+        setErrorKey("login.errors.server_error");
+        return;
+      }
       toast.success(`${t("talk.onboarding.welcome")} 👋 ${user.displayName}`);
       onLogin(user);
     } catch (e) {
-      const code = e instanceof TalkApiError ? e.code : "network";
-      const key = `talk.errors.${code}`;
-      const msg = t(key);
-      toast.error(msg === key ? t("talk.errors.generic") : msg);
+      setErrorKey(e instanceof TalkApiError ? authErrorKey(e.code, e.status, mode) : "login.networkError");
     } finally {
       setBusy(false);
     }
@@ -86,10 +96,10 @@ export function Onboarding({ onLogin, addAccount, onCancel }: { onLogin: (u: Use
                   <button key={i} type="button" aria-label={`slide ${i + 1}`} onClick={() => setSlide(i)} className={cn("h-1.5 rounded-full transition-all", i === slide ? "w-6 bg-[var(--talk)]" : "w-1.5 bg-[var(--talk-line)]")} />
                 ))}
               </div>
-              <GBtn variant="primary" size="lg" className="mt-6 w-full" onClick={() => setMode("signup")}>
+              <GBtn variant="primary" size="lg" className="mt-6 w-full" onClick={() => selectMode("signup")}>
                 {t("talk.onboarding.start")} <Next className="size-4" />
               </GBtn>
-              <button type="button" className="mt-3 text-sm font-semibold text-[var(--talk)]" onClick={() => setMode("login")}>
+              <button type="button" className="mt-3 text-sm font-semibold text-[var(--talk)]" onClick={() => selectMode("login")}>
                 {t("talk.onboarding.haveAccount")}
               </button>
             </motion.div>
@@ -108,31 +118,56 @@ export function Onboarding({ onLogin, addAccount, onCancel }: { onLogin: (u: Use
               <div className="flex justify-center">
                 <Mascot pose={mode === "signup" ? "party" : "cool"} size={150} />
               </div>
-              <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[oklch(0.5_0.05_var(--talk-h)/0.1)] p-1" role="tablist">
+              <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[oklch(0.5_0.05_var(--talk-h)/0.1)] p-1" role="tablist" aria-label={t("talk.name")}>
                 {(["login", "signup"] as const).map((m) => (
-                  <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)} className={cn("rounded-xl px-3 py-2 text-sm font-bold transition", mode === m ? "tg-glass-strong" : "tg-muted")}>
+                  <button key={m} type="button" role="tab" aria-selected={mode === m} disabled={busy} onClick={() => selectMode(m)} className={cn("rounded-xl px-3 py-2 text-sm font-bold transition", mode === m ? "tg-glass-strong" : "tg-muted")}>
                     {t(m === "login" ? "talk.onboarding.login" : "talk.onboarding.signup")}
                   </button>
                 ))}
               </div>
-              {mode === "signup" && <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={t("talk.onboarding.displayName")} className="tg-input" autoComplete="name" maxLength={64} />}
-              <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder={t("talk.onboarding.username")} className="tg-input text-left" dir="ltr" autoComplete="username" />
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("talk.onboarding.password")} className="tg-input text-left" dir="ltr" autoComplete={mode === "signup" ? "new-password" : "current-password"} />
+              {mode === "signup" && (
+                <div className="space-y-1">
+                  <label htmlFor={`${fieldId}-name`} className="block text-sm font-medium">{t("talk.onboarding.displayName")}</label>
+                  <input id={`${fieldId}-name`} value={displayName} onChange={(e) => {
+                    setDisplayName(e.target.value);
+                    setErrorKey(undefined);
+                  }} className="tg-input" autoComplete="name" disabled={busy} maxLength={64} />
+                </div>
+              )}
+              <div className="space-y-1">
+                <label htmlFor={`${fieldId}-username`} className="block text-sm font-medium">{t("talk.onboarding.username")}</label>
+                <input id={`${fieldId}-username`} value={username} onChange={(e) => {
+                  setUsername(e.target.value);
+                  setErrorKey(undefined);
+                }} className="tg-input text-left" dir="ltr" autoComplete="username" disabled={busy} />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor={`${fieldId}-password`} className="block text-sm font-medium">{t("talk.onboarding.password")}</label>
+                <input id={`${fieldId}-password`} type="password" value={password} onChange={(e) => {
+                  setPassword(e.target.value);
+                  setErrorKey(undefined);
+                }} className="tg-input text-left" dir="ltr" autoComplete={mode === "signup" ? "new-password" : "current-password"} disabled={busy} />
+              </div>
               {mode === "signup" && <p className="tg-hint !px-1">{t("login.usernameHint")} · {t("login.passwordHint")}</p>}
+              {errorKey && (
+                <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {t(errorKey)}
+                </p>
+              )}
               <GBtn type="submit" variant="primary" size="lg" className="w-full" disabled={busy || !username.trim() || !password}>
                 {busy ? <Loader2 className="size-4 animate-spin" /> : null}
                 {t(mode === "signup" ? "talk.onboarding.signup" : "talk.onboarding.login")}
               </GBtn>
               <div className="flex items-center justify-between text-xs">
-                <button type="button" className="font-semibold text-[var(--talk)]" onClick={() => setMode(mode === "login" ? "signup" : "login")}>
+                <button type="button" className="font-semibold text-[var(--talk)]" disabled={busy} onClick={() => selectMode(mode === "login" ? "signup" : "login")}>
                   {t(mode === "login" ? "talk.onboarding.noAccount" : "talk.onboarding.haveAccount")}
                 </button>
                 {onCancel ? (
-                  <button type="button" className="tg-muted" onClick={onCancel}>
+                  <button type="button" className="tg-muted" disabled={busy} onClick={onCancel}>
                     {t("common.cancel")}
                   </button>
                 ) : (
-                  <button type="button" className="tg-muted" onClick={() => setMode(null)}>
+                  <button type="button" className="tg-muted" disabled={busy} onClick={() => selectMode(null)}>
                     {t("common.back")}
                   </button>
                 )}
