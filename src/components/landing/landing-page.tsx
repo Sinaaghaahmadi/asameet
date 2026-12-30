@@ -422,22 +422,29 @@ function Story({ lang }: { lang: LLang }) {
   const stepsRef = useRef<(HTMLLIElement | null)[]>([]);
 
   useEffect(() => {
-    const els = stepsRef.current.filter(Boolean) as HTMLLIElement[];
-    if (!els.length || !("IntersectionObserver" in window)) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting) {
-            const idx = els.indexOf(e.target as HTMLLIElement);
-            if (idx >= 0) setActive(idx);
-          }
-        }
-      },
-      { rootMargin: "-45% 0px -45% 0px", threshold: 0 },
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, []);
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const els = stepsRef.current.filter(Boolean) as HTMLLIElement[];
+      let next = 0;
+      const line = window.innerHeight * 0.55;
+      els.forEach((el, i) => {
+        if (el.getBoundingClientRect().top <= line) next = i;
+      });
+      setActive((prev) => (prev === next ? prev : next));
+    };
+    const schedule = () => {
+      if (!raf) raf = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [lang]);
 
   const moods = STEP_MOODS[active];
 

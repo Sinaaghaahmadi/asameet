@@ -458,10 +458,11 @@ export function PilotMeetingRoom({
                             ? "در حال شنیدن"
                             : "Listening"}
                   </span>
-                  <span className="asa4-assistant-halo" aria-hidden="true" />
-                  <div className="flex flex-col items-center gap-2 py-4">
-                    <AsaCharacter who="mimo" mood={miloMood} size={108} />
-                    <span className="text-xs text-[#DDEDEE]/80">
+                  <div className="asa4-assistant-content">
+                    <div className="asa4-assistant-halo-wrap">
+                      <AsaCharacter who="mimo" mood={miloMood} size={120} />
+                    </div>
+                    <span className="asa4-assistant-label">
                       {isFa ? "دستیار جلسه (میلو)" : "Meeting Assistant (Milo)"}
                     </span>
                   </div>
