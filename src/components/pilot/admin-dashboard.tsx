@@ -85,7 +85,7 @@ export function AdminDashboard() {
     <div className="asa-admin" dir="rtl">
       <header className="asa-admin-top">
         <div>
-          <span className="asa-mark">asa</span> <code>Admin</code>
+          <span className="asa-mark">asa</span> <code>Admin</code> <span data-testid="admin-version-badge" style={{fontSize:"11.5px",fontWeight:700,padding:"2px 9px",borderRadius:"999px",background:"#DDEDEE",color:"#123F4B",marginInlineStart:"6px"}}>{ASA_VERSION}</span>
         </div>
         <div className="asa-admin-actions">
           {(["24h", "7d", "30d", "all"] as const).map((item) => (

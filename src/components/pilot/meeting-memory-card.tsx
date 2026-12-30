@@ -93,13 +93,21 @@ export function MeetingMemoryCard({
         </div>
       )}
 
-      {memory.actionItems.length > 0 && (
+      {(memory.actionItems.length > 0 || memory.decisions.length > 0) && (
         <div className="mt-4">
           <h4 className="text-xs font-bold text-[#6E7A7B]">
             {lang === "fa" ? "کارها" : "Action items"}
           </h4>
           <ul className="mt-2 space-y-2">
-            {memory.actionItems.map((item) => {
+            {(memory.actionItems.length > 0
+              ? memory.actionItems
+              : memory.decisions.map((d, idx) => ({
+                  id: `dec-${idx}`,
+                  title: d.title,
+                  ownerName: d.ownerName ?? null,
+                  status: "open",
+                }))
+            ).map((item) => {
               const done = item.status === "done";
               return (
                 <li key={item.id}>

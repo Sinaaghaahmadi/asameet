@@ -118,6 +118,7 @@ export function PilotWorkspace({
 
   // Active WebRTC session & PiP (keeps call alive when browsing Talk!)
   const sessionRef = useRef<PilotMeetingSession | null>(null);
+  const originChannelRef = useRef<string | null>(null);
   const [activeMeeting, setActiveMeeting] = useState<PilotMeetingDetail | null>(null);
   const [muted, setMuted] = useState(false);
   const [camera, setCamera] = useState(true);
@@ -328,6 +329,7 @@ export function PilotWorkspace({
 
   // Start a new meeting (from Meet home, Calendar, or inside a Talk channel)
   async function startMeeting(title: string, linkedChannelId?: string | null) {
+    if (linkedChannelId) originChannelRef.current = linkedChannelId;
     setBusy(true);
     setErrorMsg("");
     try {
@@ -559,7 +561,7 @@ export function PilotWorkspace({
     setPublishing(true);
     try {
       const targetChannel =
-        reviewSummary?.meeting?.linkedChannelId || channels[0]?.id || undefined;
+        originChannelRef.current || reviewSummary?.meeting?.linkedChannelId || channels[0]?.id || undefined;
       const updated = await talkApi.transferSummary(view.meetingId, targetChannel);
       setReviewSummary(updated);
       void talkApi

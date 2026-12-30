@@ -638,6 +638,24 @@ html[dir="ltr"] .asa4-display {
 }
 
 @media (max-width: 960px) {
+  .asa4-body, .asa4-app, .asa4-shell {
+    max-width: 100vw;
+    overflow-x: clip;
+  }
+  .asa4-topbar {
+    padding: 0 10px;
+    gap: 8px;
+  }
+  .asa4-brand-link {
+    font-size: 16px;
+  }
+  .asa4-entry-tab {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  .asa4-row {
+    padding: 11px 10px;
+  }
   .asa4-signin {
     grid-template-columns: 1fr;
   }
