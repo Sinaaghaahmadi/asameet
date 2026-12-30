@@ -590,6 +590,12 @@ export function PilotWorkspace({
     }
   }
 
+  const filteredChannels = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return channels;
+    return channels.filter((c) => c.title.toLowerCase().includes(q));
+  }, [channels, search]);
+
   // Fullscreen lobby or room views
   if (view.kind === "lobby") {
     return (
@@ -625,12 +631,6 @@ export function PilotWorkspace({
       />
     );
   }
-
-  const filteredChannels = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return channels;
-    return channels.filter((c) => c.title.toLowerCase().includes(q));
-  }, [channels, search]);
 
   const currentChannel =
     view.kind === "channel" ? channels.find((c) => c.id === view.channelId) : null;
