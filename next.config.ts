@@ -15,6 +15,18 @@ const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
 const nextConfig: NextConfig = {
   ...(isVercel ? {} : { output: "standalone" as const }),
   ...(basePath ? { basePath } : {}),
+  async redirects() {
+    // Old marketing routes (pre-v4 site) now live as sections of the v4 landing page.
+    const to = (hash: string) => ({ destination: `/?landing=1#${hash}`, permanent: true });
+    return [
+      { source: "/pricing", ...to("pricing") },
+      { source: "/features", ...to("features") },
+      { source: "/faq", ...to("faq") },
+      { source: "/install", ...to("install") },
+      { source: "/about", ...to("about") },
+      { source: "/contact", ...to("contact") },
+    ];
+  },
   async headers() {
     return [
       {
