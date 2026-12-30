@@ -53,14 +53,26 @@ import { PilotMeetingRoom } from "./pilot-meeting-room";
 
 const ACTIVE_MEETING_KEY = "asa4-active-meeting";
 
+function isSummaryCardMessage(m: PilotChannelMessage): boolean {
+  return (
+    m.messageType === "meeting_summary_card" ||
+    m.messageType === "meeting_summary" ||
+    (Boolean(m.summaryId) && m.messageType !== "system")
+  );
+}
+
+function summaryMeetingId(m: PilotChannelMessage): string | null {
+  if (!isSummaryCardMessage(m)) return null;
+  const mid = m.metadata?.meetingId ?? m.metadata?.meeting_id ?? m.meetingId;
+  return typeof mid === "string" && mid ? mid : null;
+}
+
 /** One summary card per meeting: drop repeated summary-card messages for the same meeting. */
 function dedupeSummaryCards(list: PilotChannelMessage[]): PilotChannelMessage[] {
   const seen = new Set<string>();
   return list.filter((m) => {
-    const isCard = m.messageType === "meeting_summary_card" || Boolean(m.summaryId);
-    if (!isCard) return true;
-    const key =
-      (m.metadata?.meetingId as string | undefined) || m.summaryId || m.id;
+    if (!isSummaryCardMessage(m)) return true;
+    const key = summaryMeetingId(m) || m.summaryId || m.id;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -274,10 +286,24 @@ export function PilotWorkspace({
 
   // Poll channel messages (<2s delivery between 2 users)
   const activeChannelId = view.kind === "channel" ? view.channelId : null;
+  const memoriesRef = useRef(memories);
+  useEffect(() => {
+    memoriesRef.current = memories;
+  }, [memories]);
+
   useEffect(() => {
     if (!activeChannelId) return;
     let alive = true;
+    let loading = false;
+    const pendingMemories = new Set<string>();
+    setMessages((prev) =>
+      prev.every((m) => m.channelId === activeChannelId)
+        ? prev
+        : prev.filter((m) => m.channelId === activeChannelId),
+    );
     const load = async () => {
+      if (loading) return;
+      loading = true;
       try {
         const data = await talkApi.channelMessages(activeChannelId);
         if (!alive) return;
@@ -285,28 +311,28 @@ export function PilotWorkspace({
         // Load meeting memories for any summary cards in this thread
         const meetingIds = new Set<string>();
         for (const m of data.messages) {
-          const mid = (m.metadata?.meetingId as string | undefined) || null;
-          if (
-            mid &&
-            (m.messageType === "meeting_summary_card" ||
-              m.messageType === "meeting_summary" ||
-              m.summaryId)
-          ) {
-            meetingIds.add(mid);
-          }
+          const mid = summaryMeetingId(m);
+          if (mid) meetingIds.add(mid);
         }
         for (const mid of meetingIds) {
-          if (!memories[mid]) {
+          if (!memoriesRef.current[mid] && !pendingMemories.has(mid)) {
+            pendingMemories.add(mid);
             void talkApi
               .meetingMemory(mid)
               .then((mem) => {
-                if (alive) setMemories((prev) => ({ ...prev, [mid]: mem }));
+                memoriesRef.current = { ...memoriesRef.current, [mid]: mem };
+                setMemories((prev) => ({ ...prev, [mid]: mem }));
               })
-              .catch(() => undefined);
+              .catch(() => undefined)
+              .finally(() => {
+                pendingMemories.delete(mid);
+              });
           }
         }
       } catch {
         /* keep polling */
+      } finally {
+        loading = false;
       }
     };
     void load();
@@ -315,7 +341,7 @@ export function PilotWorkspace({
       alive = false;
       window.clearInterval(id);
     };
-  }, [activeChannelId, memories]);
+  }, [activeChannelId]);
 
   // Switch between /talk and /meet entries
   function switchEntry(next: AsaEntry) {
@@ -1198,10 +1224,8 @@ export function PilotWorkspace({
                 </div>
               ) : (
                 dedupeSummaryCards(messages).map((m) => {
-                  const mid = (m.metadata?.meetingId as string | undefined) || null;
-                  const isSummaryCard =
-                    m.messageType === "meeting_summary_card" || Boolean(m.summaryId);
-                  const mem = mid && isSummaryCard ? memories[mid] : null;
+                  const mid = summaryMeetingId(m);
+                  const mem = mid ? memories[mid] : null;
                   const isMine = m.senderId === user.id;
                   return (
                     <div

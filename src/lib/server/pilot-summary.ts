@@ -379,11 +379,13 @@ export async function listPilotChannelMessages(
     summary_id: string | null;
     metadata: Record<string, unknown> | string;
     created_at: string;
+    summary_meeting_id: string | null;
   }>(
     `SELECT m.id, m.channel_id, m.sender_id, u.display_name AS sender_name,
-            m.message_type, m.body, m.summary_id, m.metadata, m.created_at
+            m.message_type, m.body, m.summary_id, m.metadata, m.created_at, sm.meeting_id AS summary_meeting_id
        FROM messages m
        LEFT JOIN users u ON u.id = m.sender_id
+       LEFT JOIN meeting_summaries sm ON sm.id = m.summary_id
       WHERE m.channel_id = $1
       ORDER BY m.created_at ASC`,
     [channelId],
@@ -396,6 +398,7 @@ export async function listPilotChannelMessages(
       senderId: row.sender_id,
       senderName: row.sender_name,
       messageType: row.message_type,
+      meetingId: row.summary_meeting_id ?? null,
       body: row.body,
       summaryId: row.summary_id,
       metadata:

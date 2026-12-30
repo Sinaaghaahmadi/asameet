@@ -132,6 +132,7 @@ export interface PilotChannelMessage {
   messageType: string;
   body: string;
   summaryId: string | null;
+  meetingId?: string | null;
   metadata: Record<string, unknown>;
   createdAt: string;
 }
