@@ -437,15 +437,19 @@ export function PilotMeetingRoom({
                   data-assistant="true"
                   data-testid="assistant-milo-tile"
                 >
-                  <span className="absolute top-3 end-3 rounded-full bg-[#0F1E22]/70 px-3 py-1 text-[11px] text-[#DDEDEE]">
+                  <span
+                    className="asa4-assistant-state absolute top-3 end-3"
+                    data-mood={miloMood}
+                    data-testid="assistant-state-label"
+                  >
                     {miloMood === "paused"
                       ? isFa
                         ? "متوقف"
                         : "Paused"
                       : miloMood === "typing"
                         ? isFa
-                          ? "در حال یادداشت..."
-                          : "Taking notes..."
+                          ? "در حال نوشتن"
+                          : "Taking notes"
                         : miloMood === "nod"
                           ? isFa
                             ? "تصمیم ثبت شد"
@@ -454,6 +458,7 @@ export function PilotMeetingRoom({
                             ? "در حال شنیدن"
                             : "Listening"}
                   </span>
+                  <span className="asa4-assistant-halo" aria-hidden="true" />
                   <div className="flex flex-col items-center gap-2 py-4">
                     <AsaCharacter who="mimo" mood={miloMood} size={108} />
                     <span className="text-xs text-[#DDEDEE]/80">

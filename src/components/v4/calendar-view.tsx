@@ -177,7 +177,7 @@ export function CalendarView({
                   <option value="">{isFa ? "بدون اتصال" : "None"}</option>
                   {channels.map((c) => (
                     <option key={c.id} value={c.id}>
-                      #{c.title}
+                      #{!isFa && c.titleEn ? c.titleEn : c.title}
                     </option>
                   ))}
                 </select>
@@ -216,7 +216,7 @@ export function CalendarView({
                       data-source={ev.source}
                       data-testid="calendar-event-item"
                     >
-                      <div className="font-bold leading-snug">{ev.title}</div>
+                      <div className="font-bold leading-snug"><bdi>{!isFa && ev.titleEn ? ev.titleEn : ev.title}</bdi></div>
                       <div className="asa4-mono mt-1 text-[11px] text-[#6E7A7B]">
                         {new Date(ev.startsAt).toLocaleTimeString(isFa ? "fa-IR" : "en-US", {
                           hour: "2-digit",
@@ -257,7 +257,7 @@ export function CalendarView({
                 className="flex items-center justify-between rounded-xl border border-[#EADFD2] bg-[#FFFBF6] px-3.5 py-2.5 text-sm"
               >
                 <div>
-                  <div className="font-semibold text-[#17282C]">{ev.title}</div>
+                  <div className="font-semibold text-[#17282C]"><bdi>{!isFa && ev.titleEn ? ev.titleEn : ev.title}</bdi></div>
                   <div className="text-xs text-[#6E7A7B]">
                     {new Date(ev.startsAt).toLocaleString(isFa ? "fa-IR" : "en-US", {
                       dateStyle: "medium",

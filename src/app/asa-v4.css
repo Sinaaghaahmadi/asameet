@@ -741,3 +741,161 @@ html[dir="ltr"] .asa4-display {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   v4.0.1 polish
+   ========================================================================== */
+/* Design system hairline: 1.5px cream line (#EADFD2). The global
+   `* { border-color: var(--border) }` rule is unlayered and overrode the
+   Tailwind border colour utilities, which made card borders look dark. */
+.asa4-app .border,
+.asa4-app .border-t,
+.asa4-app .border-b,
+.asa4-app .divide-y > * + * {
+  border-color: var(--asa-line);
+}
+.asa4-app .border {
+  border-width: 1.5px;
+}
+.asa4-app .border-\[\#D9433B\]\/30 {
+  border-color: rgba(217, 67, 59, 0.3);
+}
+.asa4-app .border-\[\#F0644A\]\/25 {
+  border-color: rgba(240, 100, 74, 0.25);
+}
+.asa4-app .border-\[\#24697A\]\/20 {
+  border-color: rgba(36, 105, 122, 0.2);
+}
+.asa4-app .border-\[\#24697A\]\/25 {
+  border-color: rgba(36, 105, 122, 0.25);
+}
+
+.asa4-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  background: #EFE6DB;
+  color: #5E6A6B;
+}
+.asa4-status-pill[data-status="live"] {
+  background: #DDF1E6;
+  color: #1E7A4F;
+}
+.asa4-status-pill[data-status="scheduled"] {
+  background: var(--asa-teal-s);
+  color: #1B5564;
+}
+
+/* Task checkbox: 22px, radius 7, teal when checked with a small pop */
+.asa4-task-check {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  margin: 0;
+  border-radius: 7px;
+  border: 1.5px solid #D6C5B3 !important;
+  background: #FFFBF6;
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.asa4-task-check::before {
+  content: "";
+  width: 11px;
+  height: 6px;
+  border-inline-start: 2.2px solid #fff;
+  border-bottom: 2.2px solid #fff;
+  transform: rotate(-45deg) scale(0);
+  margin-top: -2px;
+  transition: transform 160ms ease;
+}
+.asa4-task-check:checked {
+  background: #24697A;
+  border-color: #24697A !important;
+  animation: asa4-check-pop 320ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.asa4-task-check:checked::before {
+  transform: rotate(-45deg) scale(1);
+}
+.asa4-task-check:focus-visible {
+  outline: 2px solid #24697A;
+  outline-offset: 2px;
+}
+@keyframes asa4-check-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
+/* Assistant tile: brighter halo behind Milo + readable state label */
+.asa4-stage-tile[data-assistant="true"] {
+  background:
+    radial-gradient(circle at 50% 46%, rgba(126, 205, 214, 0.42) 0%, rgba(78, 154, 163, 0.22) 26%, rgba(19, 49, 58, 0) 58%),
+    radial-gradient(circle at 50% 45%, #2A6675 0%, #173A44 70%, #0F2A32 100%);
+  border-color: rgba(126, 205, 214, 0.35);
+}
+.asa4-assistant-halo {
+  position: absolute;
+  width: 190px;
+  height: 190px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(221, 237, 238, 0.55) 0%, rgba(126, 205, 214, 0.25) 45%, rgba(126, 205, 214, 0) 72%);
+  pointer-events: none;
+}
+.asa4-assistant-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 251, 246, 0.94);
+  color: #123F4B;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.asa4-assistant-state::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #2FA36B;
+}
+.asa4-assistant-state[data-mood="paused"]::before { background: #E0A526; }
+.asa4-assistant-state[data-mood="nod"]::before { background: #24697A; }
+.asa4-assistant-state[data-mood="typing"]::before { background: #F0644A; }
+
+/* Mobile RTL overflow: keep every column shrinkable and single-column */
+@media (max-width: 960px) {
+  html, body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  .asa4-shell,
+  .asa4-main,
+  .asa4-main > *,
+  .asa4-page-enter {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .asa4-main {
+    overflow-x: clip;
+  }
+  .asa4-page-enter.grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .asa4-topbar {
+    min-width: 0;
+  }
+  .asa4-meet-banner h1 {
+    overflow-wrap: anywhere;
+  }
+}

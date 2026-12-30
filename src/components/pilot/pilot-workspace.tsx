@@ -53,6 +53,63 @@ import { PilotMeetingRoom } from "./pilot-meeting-room";
 
 const ACTIVE_MEETING_KEY = "asa4-active-meeting";
 
+/** One summary card per meeting: drop repeated summary-card messages for the same meeting. */
+function dedupeSummaryCards(list: PilotChannelMessage[]): PilotChannelMessage[] {
+  const seen = new Set<string>();
+  return list.filter((m) => {
+    const isCard = m.messageType === "meeting_summary_card" || Boolean(m.summaryId);
+    if (!isCard) return true;
+    const key =
+      (m.metadata?.meetingId as string | undefined) || m.summaryId || m.id;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function meetingStatusLabel(status: string, isFa: boolean): string {
+  const fa: Record<string, string> = {
+    live: "زنده",
+    ended: "پایان‌یافته",
+    scheduled: "زمان‌بندی‌شده",
+    failed: "ناموفق",
+  };
+  const en: Record<string, string> = {
+    live: "Live",
+    ended: "Ended",
+    scheduled: "Scheduled",
+    failed: "Failed",
+  };
+  return (isFa ? fa : en)[status] ?? status;
+}
+
+function channelPreview(
+  ch: PilotChannel,
+  isFa: boolean,
+): string {
+  const last = ch.lastMessage;
+  if (!last || !last.body) {
+    return isFa ? "هنوز پیامی ثبت نشده است" : "No messages yet";
+  }
+  let body = last.body.replace(/\s+/g, " ").trim();
+  if (last.type === "meeting_summary_card") {
+    body = (isFa ? "خلاصهٔ جلسه: " : "Meeting summary: ") + body;
+  }
+  if (body.length > 70) body = body.slice(0, 68).trimEnd() + "…";
+  const sender =
+    last.senderName && last.type !== "system" && last.type !== "meeting_summary_card"
+      ? `${last.senderName}: `
+      : "";
+  return sender + body;
+}
+
+function localizedTitle(
+  item: { title: string; titleEn?: string | null },
+  isFa: boolean,
+): string {
+  return !isFa && item.titleEn ? item.titleEn : item.title;
+}
+
 type SubView =
   | { kind: "home" }
   | { kind: "channel"; channelId: string; justDeliveredSummary?: boolean }
@@ -229,7 +286,12 @@ export function PilotWorkspace({
         const meetingIds = new Set<string>();
         for (const m of data.messages) {
           const mid = (m.metadata?.meetingId as string | undefined) || null;
-          if (mid && (m.messageType === "meeting_summary" || m.summaryId)) {
+          if (
+            mid &&
+            (m.messageType === "meeting_summary_card" ||
+              m.messageType === "meeting_summary" ||
+              m.summaryId)
+          ) {
             meetingIds.add(mid);
           }
         }
@@ -335,6 +397,7 @@ export function PilotWorkspace({
     try {
       const res = await talkApi.createMeeting(
         title.trim() || (isFa ? "جلسهٔ فوری آسا" : "Quick Asa Meeting"),
+        linkedChannelId || undefined,
       );
       await refreshAll();
       void talkApi
@@ -1019,9 +1082,9 @@ export function PilotWorkspace({
                           <IconChannel size={17} />
                         </span>
                         <div>
-                          <div className="font-bold text-[#17282C]">{ch.title}</div>
+                          <div className="font-bold text-[#17282C]"><bdi>{localizedTitle(ch, isFa)}</bdi></div>
                           <div className="text-xs text-[#6E7A7B]">
-                            {isFa ? "برای باز کردن گفتگو کلیک کنید" : "Open conversation"}
+                            <span data-testid="channel-row-preview">{channelPreview(ch, isFa)}</span>
                           </div>
                         </div>
                       </div>
@@ -1038,7 +1101,7 @@ export function PilotWorkspace({
             <aside className="asa4-talk-hero-card asa4-card-enter h-fit">
               <AsaCharacter who="tali" mood={taliMood} size={104} />
               <h2 className="asa4-display text-lg text-[#17282C]">
-                {isFa ? `سلام ${user.displayName}` : `Hi ${user.displayName}`}
+                {isFa ? "سلام " : "Hi "}<bdi>{user.displayName}</bdi>
               </h2>
               <p className="text-xs leading-relaxed text-[#6E7A7B]">
                 {isFa
@@ -1067,7 +1130,7 @@ export function PilotWorkspace({
                 </span>
                 <div>
                   <h1 className="asa4-display text-lg text-[#17282C]">
-                    {currentChannel?.title || (isFa ? "گفتگو" : "Conversation")}
+                    {currentChannel ? <bdi>{localizedTitle(currentChannel, isFa)}</bdi> : isFa ? "گفتگو" : "Conversation"}
                   </h1>
                   <p className="text-xs text-[#6E7A7B]">
                     {isFa ? "پیام‌ها و خلاصهٔ جلسه‌ها اینجا ثبت می‌شوند" : "Messages and meeting summaries live here"}
@@ -1112,13 +1175,13 @@ export function PilotWorkspace({
                   <div>
                     <div className="text-sm font-bold text-[#17282C]">
                       {isFa
-                        ? "خلاصهٔ جلسه روی رشته به آساتاک رسید!"
+                        ? "خلاصهٔ جلسه به آساتاک رسید!"
                         : "Meeting summary delivered to AsaTalk!"}
                     </div>
                     <p className="text-xs text-[#6E7A7B]">
                       {isFa
                         ? "میلو خلاصه را فرستاد و تالی آن را در گفتگو منتشر کرد."
-                        : "Milo sent the summary along the thread and Tali posted it."}
+                        : "Milo prepared the summary and Tali posted it in the conversation."}
                     </p>
                   </div>
                 </div>
@@ -1134,9 +1197,11 @@ export function PilotWorkspace({
                     : "Start the conversation with a message or launch a meeting."}
                 </div>
               ) : (
-                messages.map((m) => {
+                dedupeSummaryCards(messages).map((m) => {
                   const mid = (m.metadata?.meetingId as string | undefined) || null;
-                  const mem = mid ? memories[mid] : null;
+                  const isSummaryCard =
+                    m.messageType === "meeting_summary_card" || Boolean(m.summaryId);
+                  const mem = mid && isSummaryCard ? memories[mid] : null;
                   const isMine = m.senderId === user.id;
                   return (
                     <div
@@ -1182,8 +1247,12 @@ export function PilotWorkspace({
 
             {/* Composer + Single primary character moment on thread: Tali typing/happy/idle */}
             <div className="mt-auto border-t border-[#EADFD2] pt-3">
-              {!view.justDeliveredSummary && (
-                <div className="mb-2 flex items-center gap-2 text-xs text-[#6E7A7B]">
+              {(
+                <div
+                  className="mb-2 flex items-center gap-2 text-xs text-[#6E7A7B]"
+                  data-testid="thread-tali-status"
+                  data-tali-mood={taliMood}
+                >
                   <AsaCharacter who="tali" mood={taliMood} size={44} />
                   <span>
                     {taliMood === "typing"
@@ -1242,8 +1311,12 @@ export function PilotWorkspace({
                 </p>
                 <h1 className="asa4-display mt-1 text-2xl text-[#FFFBF6] md:text-3xl">
                   {isFa
-                    ? `همه‌چیز آماده است، ${user.displayName}.`
-                    : `Everything is ready, ${user.displayName}.`}
+                    ? <>
+                        همه‌چیز آماده است، <bdi>{user.displayName}</bdi>.
+                      </>
+                    : <>
+                        Everything is ready, <bdi>{user.displayName}</bdi>.
+                      </>}
                 </h1>
                 <p className="mt-1 text-xs text-[#DDEDEE]/75">
                   {isFa
@@ -1369,9 +1442,16 @@ export function PilotWorkspace({
                       className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EADFD2] bg-[#FAF5EE] px-4 py-3"
                     >
                       <div>
-                        <div className="font-bold text-[#17282C]">{m.title}</div>
+                        <div className="font-bold text-[#17282C]"><bdi>{localizedTitle(m, isFa)}</bdi></div>
                         <div className="asa4-mono mt-0.5 text-xs text-[#6E7A7B]">
-                          {m.roomCode} · {m.status}
+                          <bdi>{m.roomCode}</bdi> ·{" "}
+                          <span
+                            className="asa4-status-pill"
+                            data-status={m.status}
+                            data-testid="meeting-status-label"
+                          >
+                            {meetingStatusLabel(m.status, isFa)}
+                          </span>
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1429,7 +1509,7 @@ export function PilotWorkspace({
                   className="flex items-center justify-between rounded-2xl border border-[#EADFD2] bg-[#FAF5EE] px-4 py-3"
                 >
                   <div>
-                    <div className="font-bold text-[#17282C]">{m.title}</div>
+                    <div className="font-bold text-[#17282C]"><bdi>{localizedTitle(m, isFa)}</bdi></div>
                     <div className="asa4-mono text-xs text-[#6E7A7B]">{m.roomCode}</div>
                   </div>
                   <button

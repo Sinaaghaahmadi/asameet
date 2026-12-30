@@ -141,6 +141,18 @@ export async function ensurePilotV2Schema(): Promise<void> {
       await addColumn("meeting_summaries", "whiteboard_snapshot", "text");
       await addColumn("users", "suspended_at", "timestamptz");
       await addColumn("users", "utm_source", "text");
+      // v4.0.1: additive QA flag so automated test data never leaks into the UI
+      await addColumn("channels", "is_test", "boolean NOT NULL DEFAULT false");
+      await addColumn("meetings", "is_test", "boolean NOT NULL DEFAULT false");
+      await addColumn(
+        "calendar_events",
+        "is_test",
+        "boolean NOT NULL DEFAULT false",
+      );
+      // v4.0.1: additive English titles for bilingual demo data
+      await addColumn("channels", "title_en", "text");
+      await addColumn("meetings", "title_en", "text");
+      await addColumn("calendar_events", "title_en", "text");
     })().catch((error) => {
       schemaReady = null;
       throw error;

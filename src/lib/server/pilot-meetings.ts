@@ -4,6 +4,7 @@ import { neonOne, neonQuery, withNeonTransaction } from "@/lib/server/neon";
 import { type PilotUserRow } from "@/lib/server/pilot-auth";
 import { logAnalyticsEvent } from "@/lib/server/pilot-analytics";
 import { ensurePilotV2Schema } from "@/lib/server/pilot-schema";
+import { isQaTitle } from "@/lib/server/pilot-test-flag";
 import {
   assertUuid,
   getMeetingSummary,
@@ -286,6 +287,7 @@ export async function createPilotMeeting(
   user: PilotUserRow,
   rawBody: unknown,
   deviceType = "desktop",
+  options: { isTest?: boolean } = {},
 ): Promise<PilotMeetingDetail> {
   await ensurePilotMeetingSchema();
   const body = asRecord(rawBody);
@@ -307,14 +309,34 @@ export async function createPilotMeeting(
       120,
     );
 
+    const originChannelId =
+      typeof body.channelId === "string" &&
+      /^[0-9a-f-]{36}$/i.test(body.channelId)
+        ? body.channelId
+        : typeof body.linkedChannelId === "string" &&
+            /^[0-9a-f-]{36}$/i.test(body.linkedChannelId)
+          ? body.linkedChannelId
+          : null;
+    const originIsTest = originChannelId
+      ? Boolean(
+          (
+            await client.query<{ is_test: boolean }>(
+              `SELECT is_test FROM channels WHERE id = $1`,
+              [originChannelId],
+            )
+          ).rows[0]?.is_test,
+        )
+      : false;
+    const isTest = Boolean(options.isTest) || isQaTitle(title) || originIsTest;
     const channel = await client.query<{ id: string }>(
-      `INSERT INTO channels (slug, title, kind, created_by)
-       VALUES ($1, $2, 'pilot', $3)
+      `INSERT INTO channels (slug, title, kind, created_by, is_test)
+       VALUES ($1, $2, 'pilot', $3, $4)
        RETURNING id`,
       [
         `meet-${roomCode.toLowerCase()}`,
         `گفتگوی ${title}`.slice(0, 80),
         user.id,
+        isTest,
       ],
     );
     const channelId = channel.rows[0].id;
@@ -325,10 +347,10 @@ export async function createPilotMeeting(
     );
     const meeting = await client.query<{ id: string }>(
       `INSERT INTO meetings (
-          room_code, title, host_user_id, linked_channel_id, status, started_at
-        ) VALUES ($1, $2, $3, $4, 'live', now())
+          room_code, title, host_user_id, linked_channel_id, status, started_at, is_test
+        ) VALUES ($1, $2, $3, $4, 'live', now(), $5)
         RETURNING id`,
-      [roomCode, title.slice(0, 120), user.id, channelId],
+      [roomCode, title.slice(0, 120), user.id, channelId, isTest],
     );
     const meetingId = meeting.rows[0].id;
     await client.query(
@@ -447,7 +469,7 @@ export async function leavePilotMeeting(
 }
 
 function extractDecisions(lines: string[], hostName: string) {
-  const decisions = lines
+  return lines
     .filter((line) => /تصمیم|مقرر شد|توافق/.test(line))
     .slice(0, 5)
     .map((line) => ({
@@ -455,14 +477,6 @@ function extractDecisions(lines: string[], hostName: string) {
       ownerName: hostName,
       status: "confirmed",
     }));
-  if (decisions.length === 0) {
-    decisions.push({
-      title: "ادامه هماهنگی پایلوت دو نفره پس از این جلسه",
-      ownerName: hostName,
-      status: "confirmed",
-    });
-  }
-  return decisions;
 }
 
 function extractOpenDiscussions(lines: string[]) {
@@ -470,6 +484,156 @@ function extractOpenDiscussions(lines: string[]) {
     .filter((line) => /[؟?]|باز|بعدا|پیگیری/.test(line))
     .slice(0, 5)
     .map((line) => ({ title: line.slice(0, 180) }));
+}
+
+/**
+ * v4.0.1 structured mock summary.
+ * The executive summary (short, decision-oriented, for the host) is always
+ * distinct from the smart summary (narrative recap of the discussion).
+ * When the meeting has no explicit decisions, the assistant falls back to the
+ * structured demo notes (same content as the room's live notes) so the summary
+ * always carries 2–3 decisions, owned action items with due dates and one open
+ * question. Brand promise: «هیچ تصمیمی بعد از جلسه گم نمی‌شود».
+ */
+function faDate(d: Date) {
+  return d.toLocaleDateString("fa-IR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "Europe/Brussels",
+  });
+}
+function enDate(d: Date) {
+  return d.toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "Europe/Brussels",
+  });
+}
+
+function buildStructuredSummary(input: {
+  title: string;
+  names: string[];
+  hostName: string;
+  minutes: number;
+  chatLines: string[];
+  stickyItems: string[];
+  endedAt: Date;
+}) {
+  const { title, names, hostName, minutes, chatLines, stickyItems, endedAt } =
+    input;
+  const people = names.length ? names : [hostName];
+  const peopleFa = people.join(" و ");
+  const peopleEn = people.join(" and ");
+  const member = people.find((n) => n !== hostName) || "تیم محصول";
+
+  const explicitDecisions = extractDecisions(chatLines, hostName);
+  const explicitQuestions = extractOpenDiscussions(chatLines);
+  const useMock = explicitDecisions.length === 0;
+
+  const due1 = new Date(endedAt.getTime() + 2 * 86_400_000);
+  const due2 = new Date(endedAt.getTime() + 3 * 86_400_000);
+  const due3 = new Date(endedAt.getTime() + 5 * 86_400_000);
+
+  const decisions = useMock
+    ? [
+        {
+          title:
+            "صفحهٔ اصلی با دو ورودی جداگانهٔ آساتاک و آسامیت یکپارچه می‌ماند و سوییچ بین آن‌ها در نوار بالا حفظ می‌شود.",
+          ownerName: hostName,
+          status: "confirmed",
+        },
+        {
+          title:
+            "خلاصهٔ هر جلسه فقط پس از تأیید میزبان در گفتگوی مبدأ منتشر می‌شود و برای هر جلسه فقط یک کارت خلاصه نمایش داده می‌شود.",
+          ownerName: member,
+          status: "confirmed",
+        },
+        {
+          title:
+            "انتشار روی محیط اصلی تا پایان تست پذیرش و تأیید مدیرعامل انجام نمی‌شود.",
+          ownerName: hostName,
+          status: "confirmed",
+        },
+      ]
+    : explicitDecisions;
+
+  const actionItems = useMock
+    ? [
+        {
+          id: "action-1",
+          title: "بررسی نهایی نسخهٔ موبایل و حالت کاهش حرکت پیش از انتشار",
+          ownerName: "تیم محصول",
+          dueOrCondition: `تا ${faDate(due1)}`,
+          dueOrConditionEn: `By ${enDate(due1)}`,
+          status: "open",
+        },
+        {
+          id: "action-2",
+          title: "تکمیل تست روی Firefox و Safari (از جمله iOS Safari روی دستگاه واقعی)",
+          ownerName: "معاون فنی",
+          dueOrCondition: `تا ${faDate(due2)}`,
+          dueOrConditionEn: `By ${enDate(due2)}`,
+          status: "open",
+        },
+        {
+          id: "action-3",
+          title: "بازبینی متن‌های فارسی خلاصه و برچسب‌های وضعیت پیش از نمایش به مدیرعامل",
+          ownerName: member,
+          dueOrCondition: `تا ${faDate(due3)}`,
+          dueOrConditionEn: `By ${enDate(due3)}`,
+          status: "open",
+        },
+      ]
+    : (stickyItems.length ? stickyItems : chatLines.slice(0, 3)).map(
+        (t, index) => ({
+          id: `action-${index + 1}`,
+          title: t,
+          ownerName: hostName,
+          dueOrCondition: `تا ${faDate(due2)}`,
+          dueOrConditionEn: `By ${enDate(due2)}`,
+          status: "open",
+        }),
+      );
+
+  const openQuestions =
+    explicitQuestions.length > 0
+      ? explicitQuestions.slice(0, 2)
+      : [
+          {
+            title:
+              "آیا اتصال مستقیم Google Calendar در فاز بعدی فعال شود یا تقویم داخلی آسا کافی است؟",
+          },
+        ];
+
+  const chatNoteFa = chatLines.length
+    ? `در گفتگوی جلسه ${chatLines.length} پیام ثبت شد.`
+    : "پیام متنی جداگانه‌ای در گفتگوی جلسه ثبت نشد و یادداشت‌ها بر پایهٔ گفتگوی صوتی و تختهٔ جلسه است.";
+  const chatNoteEn = chatLines.length
+    ? `${chatLines.length} chat message(s) were captured.`
+    : "No separate text messages were posted in the meeting chat; notes are based on the spoken discussion and the board.";
+
+  const executiveSummaryFa = useMock
+    ? `تیم در جلسهٔ «${title}» سه تصمیم گرفت: حفظ دو ورودی آساتاک و آسامیت، انتشار خلاصه فقط پس از تأیید میزبان و با یک کارت برای هر جلسه، و نگه‌داشتن محیط اصلی تا پایان تست پذیرش. سه کار پیگیری با مسئول و مهلت مشخص شد و یک سؤال دربارهٔ Google Calendar باز ماند.`
+    : `جلسهٔ «${title}» با ${decisions.length} تصمیم ثبت‌شده به پایان رسید. ${actionItems.length} کار پیگیری برای ${peopleFa} مشخص شد${openQuestions.length ? ` و ${openQuestions.length} موضوع برای پیگیری باز ماند` : ""}. همهٔ تصمیم‌ها در کارت خلاصهٔ گفتگو ثبت شده‌اند.`;
+  const executiveSummaryEn = useMock
+    ? `In "${title}" the team made three decisions: keep the separate AsaTalk and AsaMeet entries, publish each summary only after host approval and as one card per meeting, and hold Production until acceptance testing is complete. Three follow-ups were assigned with owners and due dates, and one question about Google Calendar stays open.`
+    : `"${title}" ended with ${decisions.length} recorded decision(s). ${actionItems.length} follow-up action(s) were assigned${openQuestions.length ? ` and ${openQuestions.length} topic(s) remain open` : ""}. Every decision is kept on the summary card in the conversation.`;
+
+  const smartSummaryFa = `جلسهٔ «${title}» با حضور ${peopleFa} حدود ${minutes} دقیقه طول کشید. ${chatNoteFa} گفتگو با مرور وضعیت نسخهٔ پیش‌نمایش شروع شد و روی تجربهٔ ورود از آساتاک و آسامیت، مسیر انتشار خلاصه و آمادگی موبایل پیش رفت. میلو در طول جلسه یادداشت زنده برداشت: ${decisions.length} تصمیم، ${actionItems.length} کار با مسئول و مهلت، و ${openQuestions.length} سؤال باز. ${stickyItems.length ? `${stickyItems.length} یادداشت از تختهٔ جلسه هم به خلاصه اضافه شد. ` : ""}هیچ تصمیمی بعد از جلسه گم نمی‌شود؛ همه در کارت خلاصهٔ همین گفتگو باقی می‌مانند.`;
+  const smartSummaryEn = `"${title}" with ${peopleEn} lasted about ${minutes} minute(s). ${chatNoteEn} The discussion started with the state of the preview and moved through the AsaTalk and AsaMeet entry experience, the summary publishing flow and mobile readiness. Milo kept live notes during the call: ${decisions.length} decision(s), ${actionItems.length} action item(s) with owners and due dates, and ${openQuestions.length} open question(s). ${stickyItems.length ? `${stickyItems.length} whiteboard note(s) were added to the recap. ` : ""}No decision gets lost after the meeting; they all stay on this conversation's summary card.`;
+
+  return {
+    executiveSummaryFa,
+    executiveSummaryEn,
+    smartSummaryFa,
+    smartSummaryEn,
+    decisions,
+    actionItems,
+    openQuestions,
+    isMock: useMock,
+  };
 }
 
 async function generateMeetingSummary(meeting: MeetingRow, user: PilotUserRow) {
@@ -512,35 +676,24 @@ async function generateMeetingSummary(meeting: MeetingRow, user: PilotUserRow) {
     .filter(Boolean);
   const duration = meeting.duration_seconds ?? 0;
   const minutes = Math.max(1, Math.round(duration / 60) || 1);
-  const executiveSummary = [
-    `جلسه «${meeting.title}» با حضور ${names.join(" و ") || meeting.host_name} برگزار شد.`,
-    `مدت تقریبی جلسه ${minutes} دقیقه بود.`,
-    chatLines.length
-      ? `در گفتگوی جلسه ${chatLines.length} پیام ثبت شد؛ از جمله: ${chatLines.slice(0, 3).join(" / ")}`
-      : "در این جلسه پیام متنی ثبت نشد و جمع‌بندی بر اساس برگزاری خود جلسه تهیه شده است.",
-  ].join(" ");
-  const summaryEn = [
-    `Meeting "${meeting.title}" was held with ${names.join(" and ") || meeting.host_name}.`,
-    `Approximate duration was ${minutes} minute(s).`,
-    chatLines.length
-      ? `${chatLines.length} chat message(s) were captured during the call.`
-      : "No chat messages were captured; the recap is grounded in the meeting itself.",
-  ].join(" ");
-  const decisions = extractDecisions(chatLines, meeting.host_name);
-  const openDiscussions = extractOpenDiscussions(chatLines);
-  const actionItems = (
-    stickyItems.length ? stickyItems : chatLines.slice(0, 3)
-  ).map((title, index) => ({
-    id: `action-${index + 1}`,
-    title,
-    ownerName: meeting.host_name,
-    status: "open",
-  }));
+  const built = buildStructuredSummary({
+    title: meeting.title,
+    names,
+    hostName: meeting.host_name,
+    minutes,
+    chatLines,
+    stickyItems,
+    endedAt: meeting.ended_at ? new Date(meeting.ended_at) : new Date(),
+  });
+  const executiveSummary = built.executiveSummaryFa;
+  const summaryEn = built.executiveSummaryEn;
+  const decisions = built.decisions;
+  const openDiscussions = built.openQuestions;
+  const actionItems = built.actionItems;
   const snapshot = await neonOne<{ whiteboard_snapshot: string | null }>(
     `SELECT whiteboard_snapshot FROM meetings WHERE id = $1`,
     [meeting.id],
   );
-
   const summary = await saveMeetingSummary(meeting.id, user, {
     executiveSummary,
     isMock: false,
@@ -575,8 +728,8 @@ async function generateMeetingSummary(meeting: MeetingRow, user: PilotUserRow) {
       RETURNING id`,
     [
       meeting.id,
-      executiveSummary,
-      summaryEn,
+      built.smartSummaryFa,
+      built.smartSummaryEn,
       JSON.stringify(decisions),
       JSON.stringify(actionItems),
       JSON.stringify(openDiscussions),
@@ -598,7 +751,19 @@ async function generateMeetingSummary(meeting: MeetingRow, user: PilotUserRow) {
   });
 
   if (meeting.linked_channel_id && memory) {
-    const posted = await neonOne<{ id: string }>(
+    // Idempotent: one summary card per meeting. If a card already exists in any
+    // channel, reuse it instead of posting a duplicate.
+    const existingCard = await neonOne<{ id: string; channel_id: string }>(
+      `SELECT id, channel_id FROM messages
+        WHERE message_type = 'meeting_summary_card'
+          AND (summary_id = $1 OR metadata->>'meetingId' = $2)
+        ORDER BY created_at ASC
+        LIMIT 1`,
+      [summary.id, meeting.id],
+    );
+    const posted =
+      existingCard ??
+      (await neonOne<{ id: string }>(
       `INSERT INTO messages (channel_id, sender_id, message_type, body, summary_id, metadata)
        VALUES ($1, $2, 'meeting_summary_card', $3, $4, $5::jsonb)
        RETURNING id`,
@@ -618,7 +783,7 @@ async function generateMeetingSummary(meeting: MeetingRow, user: PilotUserRow) {
           whiteboardSnapshot: snapshot?.whiteboard_snapshot ?? null,
         }),
       ],
-    );
+    ));
     if (posted) {
       await neonQuery(
         `UPDATE meeting_memories SET channel_message_id = $2 WHERE id = $1`,
@@ -631,7 +796,12 @@ async function generateMeetingSummary(meeting: MeetingRow, user: PilotUserRow) {
                 transferred_by = $4,
                 transferred_at = now()
           WHERE id = $1`,
-        [summary.id, meeting.linked_channel_id, posted.id, user.id],
+        [
+          summary.id,
+          existingCard ? existingCard.channel_id : meeting.linked_channel_id,
+          posted.id,
+          user.id,
+        ],
       );
     }
     await logAnalyticsEvent({

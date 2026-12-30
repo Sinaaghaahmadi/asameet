@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/server/api";
 import { neonOne, neonQuery, withNeonTransaction } from "@/lib/server/neon";
 import { type PilotUserRow } from "@/lib/server/pilot-auth";
+import { ensureTestFlagsBackfilled } from "@/lib/server/pilot-test-flag";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -230,7 +231,11 @@ async function loadSummaryPayload(meetingId: string) {
   };
 }
 
-export async function listPilotMeetings(user: PilotUserRow) {
+export async function listPilotMeetings(
+  user: PilotUserRow,
+  options: { includeTest?: boolean } = {},
+) {
+  await ensureTestFlagsBackfilled();
   const rows = await neonQuery<{
     id: string;
     title: string;
@@ -244,8 +249,10 @@ export async function listPilotMeetings(user: PilotUserRow) {
     summary_id: string | null;
     room_code: string;
     host_user_id: string;
+    title_en: string | null;
+    is_test: boolean;
   }>(
-    `SELECT m.id, m.title, m.status, m.started_at, m.ended_at, m.duration_seconds,
+    `SELECT m.id, m.title, m.title_en, m.is_test, m.status, m.started_at, m.ended_at, m.duration_seconds,
             m.linked_channel_id, m.created_at, m.room_code, m.host_user_id,
             COUNT(DISTINCT p.user_id)::text AS participant_count,
             (
@@ -256,20 +263,25 @@ export async function listPilotMeetings(user: PilotUserRow) {
             ) AS summary_id
        FROM meetings m
        LEFT JOIN meeting_participants p ON p.meeting_id = m.id
-      WHERE m.host_user_id = $1
-         OR m.status IN ('live', 'scheduled')
-         OR EXISTS (
-              SELECT 1 FROM meeting_participants mp
-               WHERE mp.meeting_id = m.id AND mp.user_id = $1
+      WHERE (
+              m.host_user_id = $1
+              OR m.status IN ('live', 'scheduled')
+              OR EXISTS (
+                   SELECT 1 FROM meeting_participants mp
+                    WHERE mp.meeting_id = m.id AND mp.user_id = $1
+                 )
             )
+        AND ($2::boolean OR m.is_test = false)
       GROUP BY m.id
       ORDER BY COALESCE(m.ended_at, m.started_at, m.created_at) DESC`,
-    [user.id],
+    [user.id, Boolean(options.includeTest)],
   );
   return {
     meetings: rows.map((row) => ({
       id: row.id,
       title: row.title,
+      titleEn: row.title_en,
+      isTest: row.is_test,
       status: row.status,
       startedAt: row.started_at,
       endedAt: row.ended_at,
@@ -285,28 +297,59 @@ export async function listPilotMeetings(user: PilotUserRow) {
   };
 }
 
-export async function listPilotChannels(user: PilotUserRow) {
+export async function listPilotChannels(
+  user: PilotUserRow,
+  options: { includeTest?: boolean } = {},
+) {
+  await ensureTestFlagsBackfilled();
   const rows = await neonQuery<{
     id: string;
     title: string;
+    title_en: string | null;
     kind: string;
     slug: string | null;
     created_at: string;
+    is_test: boolean;
+    last_body: string | null;
+    last_type: string | null;
+    last_sender: string | null;
+    last_at: string | null;
   }>(
-    `SELECT c.id, c.title, c.kind, c.slug, c.created_at
+    `SELECT c.id, c.title, c.title_en, c.kind, c.slug, c.created_at, c.is_test,
+            lm.body AS last_body, lm.message_type AS last_type,
+            lu.display_name AS last_sender, lm.created_at AS last_at
        FROM channels c
        JOIN channel_members m ON m.channel_id = c.id
+       LEFT JOIN LATERAL (
+         SELECT ms.body, ms.message_type, ms.sender_id, ms.created_at
+           FROM messages ms
+          WHERE ms.channel_id = c.id
+          ORDER BY (ms.message_type = 'system') ASC, ms.created_at DESC
+          LIMIT 1
+       ) lm ON true
+       LEFT JOIN users lu ON lu.id = lm.sender_id
       WHERE m.user_id = $1
-      ORDER BY c.created_at DESC`,
-    [user.id],
+        AND ($2::boolean OR c.is_test = false)
+      ORDER BY COALESCE(lm.created_at, c.created_at) DESC`,
+    [user.id, Boolean(options.includeTest)],
   );
   return {
     channels: rows.map((row) => ({
       id: row.id,
       title: row.title,
+      titleEn: row.title_en,
       kind: row.kind,
       slug: row.slug,
       createdAt: row.created_at,
+      isTest: row.is_test,
+      lastMessage: row.last_body
+        ? {
+            body: row.last_body,
+            type: row.last_type,
+            senderName: row.last_sender,
+            createdAt: row.last_at,
+          }
+        : null,
     })),
   };
 }
@@ -654,7 +697,19 @@ export async function transferMeetingSummary(
       throw new ApiError("already_transferred", 409);
     }
 
-    const inserted = await client.query<{ id: string }>(
+    // Idempotent publish: reuse an existing summary card for this meeting
+    // (in the requested channel first) instead of inserting a duplicate.
+    const existingCard = await client.query<{ id: string; channel_id: string }>(
+      `SELECT id, channel_id FROM messages
+        WHERE message_type = 'meeting_summary_card'
+          AND (summary_id = $1 OR metadata->>'meetingId' = $2)
+        ORDER BY (channel_id = $3) DESC, created_at ASC
+        LIMIT 1`,
+      [summary.id, meetingId, requestedChannel],
+    );
+    const inserted = existingCard.rows[0]
+      ? existingCard
+      : await client.query<{ id: string }>(
       `INSERT INTO messages (channel_id, sender_id, message_type, body, summary_id, metadata)
        VALUES ($1, $2, 'meeting_summary_card', $3, $4, $5::jsonb)
        RETURNING id`,
@@ -680,7 +735,12 @@ export async function transferMeetingSummary(
               transferred_by = $4,
               transferred_at = now()
         WHERE id = $1`,
-      [summary.id, requestedChannel, messageId, user.id],
+      [
+        summary.id,
+        existingCard.rows[0]?.channel_id ?? requestedChannel,
+        messageId,
+        user.id,
+      ],
     );
     await client.query(
       `INSERT INTO pilot_kpi_events (event_name, user_id, meeting_id, payload)

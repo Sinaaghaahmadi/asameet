@@ -1,5 +1,7 @@
 import { ApiError } from "@/lib/server/api";
 import { neonQuery, withNeonTransaction } from "@/lib/server/neon";
+import { isQaTitle } from "@/lib/server/pilot-test-flag";
+import { ensurePilotV2Schema } from "@/lib/server/pilot-schema";
 import { type PilotUserRow } from "@/lib/server/pilot-auth";
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -8,7 +10,12 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
-export async function createPilotChannel(user: PilotUserRow, rawBody: unknown) {
+export async function createPilotChannel(
+  user: PilotUserRow,
+  rawBody: unknown,
+  options: { isTest?: boolean } = {},
+) {
+  await ensurePilotV2Schema();
   const body = asRecord(rawBody);
   const title =
     typeof body.title === "string" ? body.title.trim().slice(0, 80) : "";
@@ -17,10 +24,10 @@ export async function createPilotChannel(user: PilotUserRow, rawBody: unknown) {
 
   const channelId = await withNeonTransaction(async (client) => {
     const inserted = await client.query<{ id: string }>(
-      `INSERT INTO channels (title, kind, created_by)
-       VALUES ($1, 'pilot', $2)
+      `INSERT INTO channels (title, kind, created_by, is_test)
+       VALUES ($1, 'pilot', $2, $3)
        RETURNING id`,
-      [title, user.id],
+      [title, user.id, Boolean(options.isTest) || isQaTitle(title)],
     );
     const id = inserted.rows[0].id;
     const users = await client.query<{ id: string; role: string }>(

@@ -28,6 +28,7 @@ export const googleAuthAdapter = {
 export interface CalendarAdapterEvent {
   id: string;
   title: string;
+  titleEn?: string | null;
   startsAt: string;
   durationMinutes: number;
   source: "asa" | "google_mock";

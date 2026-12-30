@@ -45,6 +45,8 @@ export interface PilotMeetingSummary {
 export interface PilotMeetingListItem {
   id: string;
   title: string;
+  titleEn?: string | null;
+  isTest?: boolean;
   status: string;
   startedAt: string | null;
   endedAt: string | null;
@@ -90,6 +92,14 @@ export interface PilotMeetingSignal {
 export interface PilotChannel {
   id: string;
   title: string;
+  titleEn?: string | null;
+  isTest?: boolean;
+  lastMessage?: {
+    body: string;
+    type: string | null;
+    senderName: string | null;
+    createdAt: string | null;
+  } | null;
   kind: string;
   slug: string | null;
   createdAt: string;

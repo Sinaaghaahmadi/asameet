@@ -292,10 +292,10 @@ export const talkApi = {
     json<{ meetings: import("@/lib/pilot/types").PilotMeetingListItem[] }>(
       "/api/meetings",
     ),
-  createMeeting: (title?: string) =>
+  createMeeting: (title?: string, channelId?: string) =>
     post<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(
       "/api/meetings",
-      title ? { title } : {},
+      { ...(title ? { title } : {}), ...(channelId ? { channelId } : {}) },
     ),
   meeting: (meetingId: string) =>
     json<{ meeting: import("@/lib/pilot/types").PilotMeetingDetail }>(

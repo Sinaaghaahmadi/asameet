@@ -86,7 +86,14 @@ export function MeetingMemoryCard({
             {memory.decisions.map((d, idx) => (
               <li key={idx} className="flex items-start gap-2">
                 <span className="mt-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[#24697A]" />
-                <span>{d.title}</span>
+                <span>
+                  {d.title}
+                  {d.ownerName && (
+                    <span className="ms-1.5 text-[11px] text-[#6E7A7B]">
+                      ({lang === "fa" ? "مسئول" : "Owner"}: {d.ownerName})
+                    </span>
+                  )}
+                </span>
               </li>
             ))}
           </ul>
@@ -107,7 +114,11 @@ export function MeetingMemoryCard({
                   ownerName: d.ownerName ?? null,
                   status: "open",
                 }))
-            ).map((item) => {
+            ).map((raw) => {
+              const item = raw as typeof raw & {
+                dueOrCondition?: string | null;
+                dueOrConditionEn?: string | null;
+              };
               const done = item.status === "done";
               return (
                 <li key={item.id}>
@@ -118,11 +129,24 @@ export function MeetingMemoryCard({
                         checked={done}
                         disabled={busyId === item.id}
                         onChange={(e) => void toggle(item.id, e.target.checked)}
-                        className="h-4 w-4 accent-[#24697A]"
+                        className="asa4-task-check"
                         data-testid={`memory-task-${item.id}`}
                       />
-                      <span className={done ? "text-[#6E7A7B] line-through" : "text-[#17282C]"}>
-                        {item.title}
+                      <span className="flex flex-col">
+                        <span className={done ? "text-[#6E7A7B] line-through" : "text-[#17282C]"}>
+                          {item.title}
+                        </span>
+                        {(item.ownerName || item.dueOrCondition) && (
+                          <span className="mt-0.5 text-[11px] text-[#6E7A7B]" data-testid="memory-task-meta">
+                            {item.ownerName
+                              ? `${lang === "fa" ? "مسئول" : "Owner"}: ${item.ownerName}`
+                              : ""}
+                            {item.ownerName && item.dueOrCondition ? " · " : ""}
+                            {lang === "fa"
+                              ? item.dueOrCondition ?? ""
+                              : item.dueOrConditionEn ?? item.dueOrCondition ?? ""}
+                          </span>
+                        )}
                       </span>
                     </span>
                     {done && <IconCheck size={15} className="text-[#2FA36B]" />}
