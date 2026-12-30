@@ -561,18 +561,30 @@ export function PilotWorkspace({
     setPublishing(true);
     try {
       const targetChannel =
-        originChannelRef.current || reviewSummary?.meeting?.linkedChannelId || channels[0]?.id || undefined;
-      const updated = await talkApi.transferSummary(view.meetingId, targetChannel);
-      setReviewSummary(updated);
+        reviewSummary?.transfer?.channelId ||
+        reviewSummary?.meeting?.linkedChannelId ||
+        originChannelRef.current ||
+        channels[0]?.id ||
+        undefined;
+      let destChannel = targetChannel;
+      if (!reviewSummary?.transfer?.transferred) {
+        try {
+          const updated = await talkApi.transferSummary(view.meetingId, targetChannel);
+          setReviewSummary(updated);
+          destChannel = updated.transfer.channelId || targetChannel;
+        } catch (err) {
+          // If already transferred (409), proceed smoothly to the transferred channel
+          if (!(err instanceof TalkApiError && err.status === 409)) throw err;
+        }
+      }
       void talkApi
         .track({
           eventName: "decisions_pushed_to_asatalk",
           roomId: view.meetingId,
-          channelId: updated.transfer.channelId || targetChannel,
+          channelId: destChannel,
         })
         .catch(() => undefined);
       await refreshAll();
-      const destChannel = updated.transfer.channelId || targetChannel;
       setEntry("talk");
       if (destChannel) {
         setView({ kind: "channel", channelId: destChannel, justDeliveredSummary: true });
