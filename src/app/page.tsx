@@ -4,7 +4,7 @@ import { TalkApp } from "@/components/asatalk/talk-app";
 export default function HomePage() {
   return (
     <Suspense fallback={null}>
-      <TalkApp />
+      <TalkApp entry="talk" />
     </Suspense>
   );
 }

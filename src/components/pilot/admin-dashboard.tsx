@@ -1,4 +1,5 @@
 "use client";
+import { ASA_VERSION } from "@/lib/v4/version";
 
 import { useEffect, useMemo, useState } from "react";
 import { talkApi } from "@/lib/talk/api";
@@ -73,7 +74,7 @@ export function AdminDashboard() {
   if (!isAdmin(user)) {
     return (
       <div className="asa-admin">
-        <h1>دسترسی محدود</h1>
+        <div style={{display:"flex",alignItems:"center",gap:"10px"}}><h1>دسترسی محدود</h1><span style={{fontSize:"12px",fontWeight:700,padding:"3px 10px",borderRadius:"999px",background:"#DDEDEE",color:"#123F4B"}} data-testid="admin-version-badge">{ASA_VERSION}</span></div>
         <p>این داشبورد فقط برای مالک پایلوت فعال است.</p>
         <a href="/">بازگشت به فضای کار</a>
       </div>

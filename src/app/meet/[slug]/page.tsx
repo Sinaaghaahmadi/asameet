@@ -9,7 +9,7 @@ export default async function MeetPage({
   const { slug } = await params;
   return (
     <Suspense fallback={null}>
-      <TalkApp joinRef={slug} />
+      <TalkApp entry="meet" joinRef={slug} />
     </Suspense>
   );
 }

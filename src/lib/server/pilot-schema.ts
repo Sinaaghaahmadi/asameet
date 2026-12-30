@@ -12,6 +12,23 @@ export async function ensurePilotV2Schema(): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
       await neonQuery(`
+        CREATE TABLE IF NOT EXISTS calendar_events (
+          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+          title text NOT NULL,
+          starts_at timestamptz NOT NULL,
+          duration_minutes int NOT NULL DEFAULT 30,
+          created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+          channel_id uuid REFERENCES channels(id) ON DELETE SET NULL,
+          meeting_code text,
+          notes text,
+          created_at timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+      await neonQuery(`
+        CREATE INDEX IF NOT EXISTS idx_calendar_events_starts
+          ON calendar_events USING btree (starts_at ASC)
+      `);
+      await neonQuery(`
         CREATE TABLE IF NOT EXISTS meeting_signals (
           id bigserial PRIMARY KEY,
           meeting_id uuid NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,

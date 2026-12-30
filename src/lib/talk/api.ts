@@ -412,6 +412,21 @@ export const talkApi = {
     ),
   adminInvite: (body: Record<string, unknown>) =>
     post<Record<string, unknown>>("/api/admin/invites", body),
+  calendarEvents: () =>
+    json<{ events: import("@/lib/v4/adapters").CalendarAdapterEvent[] }>(
+      "/api/calendar",
+    ),
+  createCalendarEvent: (body: {
+    title: string;
+    startsAt: string;
+    durationMinutes?: number;
+    channelId?: string | null;
+    notes?: string | null;
+  }) =>
+    post<{ event: import("@/lib/v4/adapters").CalendarAdapterEvent }>(
+      "/api/calendar",
+      body,
+    ),
   adminForceEnd: (meetingId: string) =>
     post<Record<string, unknown>>(`/api/admin/rooms/${meetingId}/end`),
 };

@@ -1,80 +1,142 @@
 "use client";
 
 import { useState } from "react";
+import { useI18n } from "@/lib/i18n";
 import { talkApi } from "@/lib/talk/api";
 import type { PilotMeetingMemory } from "@/lib/pilot/types";
+import { IconCheck, IconSummary } from "@/components/v4/asa-icons";
 
 export function MeetingMemoryCard({
   memory,
-  onChange,
+  onUpdated,
+  onTaskChecked,
 }: {
   memory: PilotMeetingMemory;
-  onChange?: (next: PilotMeetingMemory) => void;
+  onUpdated?: (next: PilotMeetingMemory) => void;
+  onTaskChecked?: (done: boolean) => void;
 }) {
-  const [lang, setLang] = useState<"fa" | "en">("fa");
-  const fa = lang === "fa";
+  const { locale } = useI18n();
+  const [lang, setLang] = useState<"fa" | "en">(locale === "en" ? "en" : "fa");
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  async function toggle(actionId: string, done: boolean) {
+    setBusyId(actionId);
+    try {
+      const next = await talkApi.completeMemoryAction(memory.meetingId, actionId, done);
+      onUpdated?.(next);
+      if (done) {
+        onTaskChecked?.(true);
+        void talkApi
+          .track({
+            eventName: "action_item_completed",
+            roomId: memory.meetingId,
+            properties: { actionId },
+          })
+          .catch(() => undefined);
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
-    <article className="asa-memory" dir={fa ? "rtl" : "ltr"}>
-      <header>
-        <div>
-          <strong>{fa ? "کارت حافظه جلسه" : "Meeting Memory Card"}</strong>
-          <p>{fa ? memory.summaryFa : memory.summaryEn}</p>
+    <article
+      className="asa4-card-enter rounded-[20px] border border-[#EADFD2] bg-[#FFFBF6] p-5 shadow-xs"
+      dir={lang === "fa" ? "rtl" : "ltr"}
+      data-testid="meeting-memory-card"
+    >
+      <header className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm font-bold text-[#17282C]">
+          <IconSummary size={17} className="text-[#24697A]" />
+          <span>{lang === "fa" ? "خلاصهٔ هوشمند جلسه" : "Asa Meeting Summary"}</span>
+          {memory.isMock && (
+            <span className="rounded-full bg-[#FDF1D6] px-2 py-0.5 text-[10.5px] font-semibold text-[#8A6116]">
+              {lang === "fa" ? "دادهٔ نمونه" : "Mock adapter"}
+            </span>
+          )}
         </div>
-        <div className="asa-lang-toggle">
-          <button type="button" data-active={fa} onClick={() => setLang("fa")}>
-            FA
+        <div className="inline-flex rounded-full border border-[#EADFD2] bg-[#F7EFE6] p-0.5 text-[11px] font-semibold">
+          <button
+            type="button"
+            onClick={() => setLang("fa")}
+            className={`rounded-full px-2.5 py-0.5 ${lang === "fa" ? "bg-[#FFFBF6] text-[#17282C] shadow-xs" : "text-[#6E7A7B]"}`}
+          >
+            فا
           </button>
-          <button type="button" data-active={!fa} onClick={() => setLang("en")}>
+          <button
+            type="button"
+            onClick={() => setLang("en")}
+            className={`rounded-full px-2.5 py-0.5 ${lang === "en" ? "bg-[#FFFBF6] text-[#17282C] shadow-xs" : "text-[#6E7A7B]"}`}
+          >
             EN
           </button>
         </div>
       </header>
-      <section>
-        <h3>{fa ? "تصمیم‌ها" : "Decisions"}</h3>
-        <ul>
-          {memory.decisions.map((item, index) => (
-            <li key={`${item.title}-${index}`}>{item.title}</li>
-          ))}
-        </ul>
-      </section>
-      <section>
-        <h3>{fa ? "اقدامات بعدی" : "Action items"}</h3>
-        {memory.actionItems.map((item) => (
-          <label key={item.id} className="asa-action">
-            <input
-              type="checkbox"
-              checked={item.status === "done"}
-              onChange={(event) => {
-                void talkApi
-                  .completeMemoryAction(
-                    memory.meetingId,
-                    item.id,
-                    event.target.checked,
-                  )
-                  .then((next) => onChange?.(next));
-              }}
-            />
-            <span data-done={item.status === "done"}>{item.title}</span>
-            {item.ownerName && <em>{item.ownerName}</em>}
-          </label>
-        ))}
-      </section>
-      {memory.openQuestions.length > 0 && (
-        <section>
-          <h3>{fa ? "سوالات باز" : "Open questions"}</h3>
-          <ul>
-            {memory.openQuestions.map((item, index) => (
-              <li key={`${item.title}-${index}`}>{item.title}</li>
+
+      <p className="mt-3 rounded-2xl bg-[#F7EFE6] px-4 py-3 text-sm leading-relaxed text-[#17282C]">
+        {lang === "fa" ? memory.summaryFa : memory.summaryEn}
+      </p>
+
+      {memory.decisions.length > 0 && (
+        <div className="mt-4">
+          <h4 className="text-xs font-bold text-[#6E7A7B]">
+            {lang === "fa" ? "تصمیم‌ها" : "Decisions"}
+          </h4>
+          <ul className="mt-1.5 space-y-1.5 text-sm text-[#17282C]">
+            {memory.decisions.map((d, idx) => (
+              <li key={idx} className="flex items-start gap-2">
+                <span className="mt-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[#24697A]" />
+                <span>{d.title}</span>
+              </li>
             ))}
           </ul>
-        </section>
+        </div>
       )}
-      {memory.whiteboardSnapshot && (
-        <img
-          src={memory.whiteboardSnapshot}
-          alt=""
-          className="asa-board-shot"
-        />
+
+      {memory.actionItems.length > 0 && (
+        <div className="mt-4">
+          <h4 className="text-xs font-bold text-[#6E7A7B]">
+            {lang === "fa" ? "کارها" : "Action items"}
+          </h4>
+          <ul className="mt-2 space-y-2">
+            {memory.actionItems.map((item) => {
+              const done = item.status === "done";
+              return (
+                <li key={item.id}>
+                  <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#EADFD2] bg-white px-3 py-2 text-sm transition-colors hover:bg-[#FAF5EE]">
+                    <span className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={done}
+                        disabled={busyId === item.id}
+                        onChange={(e) => void toggle(item.id, e.target.checked)}
+                        className="h-4 w-4 accent-[#24697A]"
+                        data-testid={`memory-task-${item.id}`}
+                      />
+                      <span className={done ? "text-[#6E7A7B] line-through" : "text-[#17282C]"}>
+                        {item.title}
+                      </span>
+                    </span>
+                    {done && <IconCheck size={15} className="text-[#2FA36B]" />}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      {memory.openQuestions.length > 0 && (
+        <div className="mt-4 border-t border-[#EADFD2] pt-3">
+          <h4 className="text-xs font-bold text-[#6E7A7B]">
+            {lang === "fa" ? "سؤال‌های باز" : "Open questions"}
+          </h4>
+          <ul className="mt-1 space-y-1 text-xs text-[#6E7A7B]">
+            {memory.openQuestions.map((q, idx) => (
+              <li key={idx}>• {q.title}</li>
+            ))}
+          </ul>
+        </div>
       )}
     </article>
   );

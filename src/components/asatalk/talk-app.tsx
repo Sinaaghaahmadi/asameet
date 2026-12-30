@@ -1,19 +1,23 @@
 "use client";
 
-/**
- * Asatalk root: restores the cookie session, renders onboarding or the shell,
- * and wires multi-account switching. Everything under /talk mounts here.
- */
 import { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { talkApi } from "@/lib/talk/api";
 import { primeAudio } from "@/lib/talk/sounds";
 import type { User } from "@/lib/types";
+import type { AsaEntry } from "@/lib/v4/character-machine";
 import { useTalkStore } from "@/stores/talk-store";
 import { PilotLogin } from "@/components/pilot/pilot-login";
 import { PilotWorkspace } from "@/components/pilot/pilot-workspace";
+import { AsaMark } from "@/components/v4/asa-icons";
 
-export function TalkApp({ joinRef }: { joinRef?: string } = {}) {
+export function TalkApp({
+  joinRef,
+  entry = "talk",
+}: {
+  joinRef?: string;
+  entry?: AsaEntry;
+} = {}) {
   const qc = useQueryClient();
   const { user, setUser, setSettings } = useTalkStore();
   const [ready, setReady] = useState(false);
@@ -57,10 +61,9 @@ export function TalkApp({ joinRef }: { joinRef?: string } = {}) {
 
   if (!ready) {
     return (
-      <div className="pilot-root flex min-h-dvh items-center justify-center">
-        <div className="pilot-logo" aria-hidden="true">
-          آ
-        </div>
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#F7EFE6]">
+        <AsaMark size={44} />
+        <span className="text-xs font-medium text-[#6E7A7B]">asa</span>
       </div>
     );
   }
@@ -74,6 +77,7 @@ export function TalkApp({ joinRef }: { joinRef?: string } = {}) {
       user={user}
       onLogout={() => void onLogout()}
       joinRef={joinRef}
+      initialEntry={entry}
     />
   );
 }
