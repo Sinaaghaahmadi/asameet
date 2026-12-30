@@ -899,3 +899,20 @@ html[dir="ltr"] .asa4-display {
     overflow-wrap: anywhere;
   }
 }
+
+/* v4.0.1 mobile topbar: `.asa4-btn { display:inline-flex }` is unlayered and
+   overrode Tailwind's `hidden sm:inline-flex`, so the Admin link showed on
+   phones and pushed the profile button off the left edge in RTL. */
+@media (max-width: 639px) {
+  .asa4-topbar a[href="/admin"],
+  .asa4-topbar a[href$="/admin"] {
+    display: none !important;
+  }
+  .asa4-topbar {
+    gap: 6px;
+    padding: 0 10px;
+  }
+  .asa4-topbar > div {
+    min-width: 0;
+  }
+}
