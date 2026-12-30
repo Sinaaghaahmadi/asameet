@@ -1,4 +1,4 @@
-/* Vazirmatn — bundled via the asset pipeline so URLs work under any basePath. */
+/* Vazirmatn + Geist + Bricolage Grotesque + Geist Mono — bundled in public/fonts */
 
 @font-face {
   font-family: "Vazirmatn";
@@ -7,7 +7,6 @@
   font-style: normal;
   font-display: swap;
 }
-
 @font-face {
   font-family: "Vazirmatn";
   src: url("../../public/fonts/Vazirmatn-Light.woff2") format("woff2");
@@ -15,7 +14,6 @@
   font-style: normal;
   font-display: swap;
 }
-
 @font-face {
   font-family: "Vazirmatn";
   src: url("../../public/fonts/Vazirmatn-Regular.woff2") format("woff2");
@@ -23,7 +21,6 @@
   font-style: normal;
   font-display: swap;
 }
-
 @font-face {
   font-family: "Vazirmatn";
   src: url("../../public/fonts/Vazirmatn-Medium.woff2") format("woff2");
@@ -31,7 +28,6 @@
   font-style: normal;
   font-display: swap;
 }
-
 @font-face {
   font-family: "Vazirmatn";
   src: url("../../public/fonts/Vazirmatn-Bold.woff2") format("woff2");
@@ -39,11 +35,31 @@
   font-style: normal;
   font-display: swap;
 }
-
 @font-face {
   font-family: "Vazirmatn";
   src: url("../../public/fonts/Vazirmatn-Black.woff2") format("woff2");
   font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist";
+  src: url("../../public/fonts/Geist.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bricolage";
+  src: url("../../public/fonts/Bricolage.ttf") format("truetype");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "GeistMono";
+  src: url("../../public/fonts/GeistMono.ttf") format("truetype");
+  font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }

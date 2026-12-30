@@ -7,6 +7,11 @@ export interface User {
   displayName: string;
   avatar: string | null;
   bio?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  note?: string | null;
+  noteAt?: string | null;
+  hasPassword?: boolean;
   role: Role;
   status: UserStatus;
   isOnline: boolean;
@@ -27,6 +32,8 @@ export interface Chat {
   myRole?: "owner" | "admin" | "member";
   isPinned: boolean;
   isMuted?: boolean;
+  isArchived?: boolean;
+  readCount?: number;
   memberIds: string[];
   adminIds?: string[];
   typingUserIds?: string[];
@@ -46,7 +53,10 @@ export type MessageType =
   | "video_note"
   | "sticker"
   | "call"
-  | "system";
+  | "system"
+  | "poll"
+  | "location"
+  | "contact";
 
 /** Free-form per-message metadata (duration, waveform, file name, …). */
 export interface MessageMeta {
@@ -58,6 +68,12 @@ export interface MessageMeta {
   height?: number;
   userId?: string;
   sticker?: string;
+  options?: string[];
+  multi?: boolean;
+  votes?: Record<string, number[]>;
+  lat?: number;
+  lng?: number;
+  statusReply?: string;
   [key: string]: unknown;
 }
 
@@ -78,15 +94,26 @@ export interface Message {
   createdAt: string;
 }
 
+export interface CallParticipant {
+  userId: string;
+  state: "ringing" | "joined" | "left" | "declined";
+  muted: boolean;
+  camera: boolean;
+}
+
 export interface Call {
   id: string;
   type: "audio" | "video";
   status: "ringing" | "active" | "ended" | "declined";
   direction: "incoming" | "outgoing" | "missed";
   initiatorId: string;
-  peerId: string;
+  /** Null for a group call, which is addressed by `chatId` instead. */
+  peerId: string | null;
+  chatId: string | null;
   duration: number | null;
   createdAt: string;
+  /** Live roster of a group call; empty for 1:1. */
+  participants: CallParticipant[];
 }
 
 export type MeetingType = "meeting" | "conference" | "class";
@@ -123,7 +150,12 @@ export interface AdminStats {
   totalMeetings: number;
   activeCalls: number;
   totalMessages: number;
-  weeklyActivity: { day: string; messages: number; meetings: number; calls: number }[];
+  weeklyActivity: {
+    day: string;
+    messages: number;
+    meetings: number;
+    calls: number;
+  }[];
   roleDistribution: { role: Role; count: number }[];
 }
 

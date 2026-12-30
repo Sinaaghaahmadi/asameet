@@ -1,12 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertSameOrigin, errorResponse, requireToken, rpc } from "@/lib/server/api";
-import type { MeetingType } from "@/lib/types";
+import {
+  assertSameOrigin,
+  errorResponse,
+  requireToken,
+} from "@/lib/server/api";
+import { requireNeonUser } from "@/lib/server/pilot-auth";
+import { createPilotMeeting } from "@/lib/server/pilot-meetings";
+import { isQaRequest } from "@/lib/server/pilot-test-flag";
+import { listPilotMeetings } from "@/lib/server/pilot-summary";
+
+export const runtime = "nodejs";
 
 export async function GET(req: NextRequest) {
   try {
     const token = await requireToken();
-    const type = req.nextUrl.searchParams.get("type");
-    return NextResponse.json(await rpc("api_meetings", { p_token: token, p_type: type }));
+    const user = await requireNeonUser(token);
+    return NextResponse.json(
+      await listPilotMeetings(user, { includeTest: isQaRequest(req) }),
+    );
   } catch (e) {
     return errorResponse(e);
   }
@@ -16,18 +27,12 @@ export async function POST(req: NextRequest) {
   try {
     assertSameOrigin(req);
     const token = await requireToken();
-    const body = (await req.json().catch(() => null)) as {
-      title?: string;
-      type?: MeetingType;
-      maxParticipants?: number;
-    } | null;
-    const data = await rpc("api_meeting_create", {
-      p_token: token,
-      p_title: body?.title ?? "",
-      p_type: body?.type ?? "meeting",
-      p_max_participants: body?.maxParticipants ?? 100,
+    const user = await requireNeonUser(token);
+    const body = await req.json().catch(() => ({}));
+    const meeting = await createPilotMeeting(user, body, "desktop", {
+      isTest: isQaRequest(req),
     });
-    return NextResponse.json(data, { status: 201 });
+    return NextResponse.json({ meeting }, { status: 201 });
   } catch (e) {
     return errorResponse(e);
   }

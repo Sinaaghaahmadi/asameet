@@ -30,9 +30,9 @@ for (const w of WEIGHTS) {
   }
 }
 
-if (!(await exists(path.join(root, "public", "icons", "icon-512.png")))) {
+if (!(await exists(path.join(root, "public", "asatalk", "icons", "icon-512.png")))) {
   console.log("[prepare-assets] generating icons…");
-  await import("./generate-icons.mjs");
+  await import("./generate-asatalk-icons.mjs");
 } else {
   console.log("[prepare-assets] icons present, skipping generation");
 }

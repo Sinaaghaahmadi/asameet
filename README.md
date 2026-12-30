@@ -1,72 +1,88 @@
-<div align="center">
-  <img src="public/logo.png" width="96" alt="Asameet logo" />
+# آساتاک | Asatalk
 
-  # آسامیت | Asameet
+**پیام‌رسان و بستر تماس صوتی و تصویری** — سریع، شیشه‌ای، فارسی و RTL از پایه.
 
-  **بستر هوشمند گفت‌وگو** — The Intelligent Conversation Platform
+آساتاک عضو خانوادهٔ برند «آسا» است و روی همان دیتابیس آسامیت کار می‌کند، اما یک اپ کاملاً مستقل با استقرار جداگانه است.
 
-  پیام‌رسانی به روانی تلگرام + جلسات آنلاین به قدرت گوگل‌میت + دستیار هوش مصنوعی
+```
+Next.js 16 (App Router) · TypeScript · Tailwind 4 · Framer Motion
+Zustand · TanStack Query · Radix · Supabase (Postgres) · WebRTC
+```
 
-  تهیه شده با ❤️ توسط ایرانی‌ها — گروه برنامه‌نویسی آ
-</div>
+## امکانات
 
----
+- **ورود**: انتخاب زبان → اسپلش → شماره موبایل یا ایمیل با کد یک‌بارمصرف → پروفایل → اجازهٔ اعلان و میکروفون/دوربین (ورود با نام کاربری و رمز هم پشتیبانی می‌شود)
+- **پیام‌رسانی**: چت خصوصی، گروه، کانال؛ متن، عکس، فایل، ویدئو، پیام صوتی با شکل موج، پیام ویدئویی دایره‌ای، استیکر، نظرسنجی، موقعیت مکانی، مخاطب
+- پاسخ، فوروارد، ویرایش، حذف، سنجاق، واکنش، انتخاب چندتایی، @منشن، جستجو
+- **وضعیت ۲۴ ساعته** (یادداشت روی آواتار)، بایگانی، پوشه‌های چت، پیش‌نویس
+- **تماس**: صوتی و تصویری یک‌به‌یک با WebRTC، اشتراک صفحه، پنجرهٔ شناور، تاریخچهٔ تماس
+- **چند حساب** (تا ۵ حساب هم‌زمان)، قفل پین، تم اختصاصی هر گفت‌وگو، پنج زبان (fa/en/fr/de/ar)
 
-## پنج خروجی محصول
-
-| # | خروجی | مسیر / نحوه دسترسی |
-|---|-------|---------------------|
-| ۱ | **سایت معرفی محصول** | صفحه فرود در `/` (هیرو، ویژگی‌ها، تعرفه، FAQ، درباره ما، تماس) |
-| ۲ | **محصول PWA** | همان دامنه — قابل نصب روی اندروید/iOS (`manifest.webmanifest` + Service Worker) |
-| ۳ | **نسخه اندروید محصول** | `mobile/asameet` + گیت‌هاب اکشن `Build Android APKs` |
-| ۴ | **پنل مدیریت** | تب «مدیریت» برای حساب مدیر — کنترل و نظارت، نمودار، خروجی اکسل |
-| ۵ | **آساتاک — پیام‌رسان و تماس (شبیه تلگرام)** | `/talk` — گروه، کانال، پیام صوتی/ویدئویی، استیکر، تماس WebRTC، چند حساب، تنظیمات کامل — [docs/ASATALK.md](docs/ASATALK.md) |
-| ۶ | **اپ اندروید آساتاک** | `mobile/asameet-messenger` — پوستهٔ Capacitor روی `/talk` |
-
-## نسخهٔ زنده
-
-- **محصول (Vercel):** https://asameet.vercel.app — با هر push روی `main` خودکار build و منتشر می‌شود
-- **آساتاک:** https://asameet.vercel.app/talk
-
-## حساب کاربری
-
-ثبت‌نام واقعی با نام کاربری و رمز عبور از خود اپ انجام می‌شود (دکمهٔ «ثبت‌نام» در مودال ورود). رمزها با bcrypt هش می‌شوند، نشست‌ها در کوکی امن `httpOnly` نگه‌داری می‌شوند و داده‌ها در Postgres (Supabase) ماندگارند. **اولین حسابی که ساخته شود، مدیر بستر است** و تب «مدیریت» را می‌بیند.
-
-## اجرای محلی
+## اجرا
 
 ```bash
 npm install
 npm run dev          # http://localhost:3000
+npm run build && npm start
 ```
 
-نکته: اپ به پایگاه‌دادهٔ ابری متصل است (پیکربندی در `src/lib/server/api.ts`)، پس اجرای محلی هم با داده‌های واقعی کار می‌کند.
+بدون هیچ متغیر محیطی هم بالا می‌آید و به دیتابیس مشترک وصل می‌شود. برای استقرار واقعی `.env.example` را ببینید — مهم‌ترین‌ها:
 
-## تکنولوژی
+| متغیر | چرا لازم است |
+| --- | --- |
+| `ASATALK_OTP_WEBHOOK_URL` | ارسال واقعی کد ورود با پیامک/ایمیل. بدون آن کد در حالت آزمایشی روی صفحه نمایش داده می‌شود. |
+| `NEXT_PUBLIC_TURN_URL` / `_USER` / `_PASS` | تماس بین دو شبکهٔ متفاوت. بدون TURN فقط تماس داخل یک شبکه برقرار می‌شود. |
 
-Next.js 16 (App Router) · TypeScript 5 strict · Tailwind CSS 4 · Framer Motion · Zustand · TanStack Query · Radix UI · Recharts · Postgres (Supabase، توابع SECURITY DEFINER) · PWA · Capacitor (Android) · Anthropic Claude (دستیار هوشمند)
+## معماری
 
-## ساختار
+- تمام دسترسی به داده از طریق توابع `public.api_*` در Postgres (SECURITY DEFINER) انجام می‌شود؛ جدول‌ها در اسکیمای خصوصی `app` هستند و کلاینت هیچ‌وقت مستقیم به آن‌ها دست نمی‌زند.
+- نشست، کوکی httpOnly است؛ چند حساب با فهرست توکن‌ها در کوکی جداگانه.
+- سیگنالینگ تماس از طریق صندوق پیام دیتابیس (`api_call_signal` / `api_call_poll`) — بدون سرویس بلادرنگ اضافه.
+- رسانه‌ها base64 در جدول `app.media` و از مسیر `/api/media/[id]` سرو می‌شوند (سقف ۳ مگابایت).
 
 ```
-src/app              # لایه‌بندی، صفحه اصلی (SPA تک‌مسیره)، globals.css، API routes
-src/components       # landing / shared / messenger / calls / meetings / admin / ui
-src/lib              # i18n (fa,en,fr,de,ar) · types · server/api (پل به دیتابیس) · utils
-src/stores           # Zustand
-supabase/migrations  # اسکیمای Postgres و توابع API (SECURITY DEFINER)
-mobile               # دو اپ اندروید Capacitor
-docs                 # پرامپت محصول، استقرار، اندروید، سیستم طراحی
+src/app/            صفحهٔ اصلی (اپ) + /join/[ref] + مسیرهای /api
+src/components/asatalk/   کل رابط کاربری آساتاک
+src/lib/talk/       کلاینت API، رسانه، WebRTC، صداها، فرمت‌ها
+src/lib/server/     کلاینت RPC سمت سرور + کوکی نشست
+supabase/migrations/  اسکیمای دیتابیس (۰۰۰۱ تا ۰۰۰۵)
+mobile/asatalk/     پوستهٔ اندروید (Capacitor)
+docs/               مستندات محصول، دیزاین سیستم و برندبوک
 ```
 
-## هوش مصنوعی
+## کلاس‌های تیلویند اختصاصی
 
-مسیر `/api/ai` سه حالت دارد: **صورت‌جلسه**، **خلاصه جلسه** و **هم‌فکری**. با تنظیم
-`ANTHROPIC_API_KEY` از مدل Claude استفاده می‌شود؛ بدون کلید، خروجی دموی آماده برمی‌گردد
-تا ارائه عمومی بدون هزینه هم کار کند.
+توکن‌های دیزاین در `src/app/globals.css` (بلوک `@theme inline`) به تیلویند وصل شده‌اند، پس به‌جای مقدارهای دستی مثل `text-[var(--talk)]` یا `bg-[oklch(0.5_0.05_var(--talk-h)/0.12)]` مستقیم از این‌ها استفاده کنید. چون `inline` هستند، با تغییر رنگ اصلی کاربر و تم هر گفت‌وگو خودکار عوض می‌شوند.
 
-## استقرار
+**رنگ‌ها** — با هر پیشوندی (`text-`, `bg-`, `border-`, `ring-`, `fill-`, …):
 
-- **Vercel:** بدون تنظیمات اضافه (`vercel.json` آماده است) — استقرار فعلی
-- **سرور و دامنه نهایی:** `docker compose up -d` + نمونه کانفیگ `nginx.conf.example` — راهنمای کامل در [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
-- **اندروید:** راهنمای ساخت APK در [docs/ANDROID.md](docs/ANDROID.md)
+| کلاس | یعنی |
+| --- | --- |
+| `talk` / `talk-strong` / `talk-soft` | رنگ اصلی، تیره‌تر، روشن‌تر |
+| `talk-fg` / `talk-muted` | متن اصلی / متن کم‌رنگ |
+| `talk-bg` / `talk-surface` / `talk-line` | زمینه / سطح / خط جداکننده |
+| `talk-glass` / `talk-glass-strong` | سطح شیشه‌ای |
+| `talk-wash` / `talk-wash-2` | لایهٔ نازک رنگ اصلی (نقل‌قول، انتخاب) |
+| `talk-hover` | زمینهٔ هاور ردیف‌ها و دکمه‌ها |
+| `talk-neutral` | خاکستری هم‌خانوادهٔ رنگ اصلی |
 
-مستندات بیشتر: [برندبوک](docs/BRAND_BOOK.md) · [سیستم طراحی](docs/DESIGN_SYSTEM.md) · [پرامپت طراحی UI/UX](docs/DESIGN_PROMPT.md) · [پرامپت ساخت ۲٫۰](docs/BUILD_PROMPT.md) · [آساتاک](docs/ASATALK.md) · [پرامپت محصول نسخهٔ ۱](docs/ASAMEET_PROMPT.md) · [آساتاک](docs/ASATALK.md)
+**اندازهٔ متن** (از هندآف موبایل): `text-meta` ۱۰ · `text-caption` ۱۱ · `text-label` ۱۱.۵ · `text-preview` ۱۲.۵ · `text-body` ۱۳ · `text-item` ۱۴ · `text-name` ۱۴.۵ · `text-title` ۱۸ · `text-heading` ۲۲ · `text-display` ۲۶
+
+**لایه‌بندی (z-index)** — ترتیب کامل در یک جا؛ هر پوشش جدید باید از همین فهرست لایه بگیرد تا دوباره زیر حباب‌ها نیفتد:
+
+`z-chrome` ۱۰ → `z-panel` ۵۰ → `z-info` ۵۵ → `z-menu` ۶۰ → `z-scrim` ۷۰ → `z-drawer` ۷۱ → `z-sheet` ۸۰ → `z-pip` ۸۵ → `z-modal` ۸۸ → `z-call` ۹۰ → `z-lightbox` ۹۵ → `z-lock` ۱۰۰
+
+**بقیه**: `rounded-bubble` (گردی حباب، از تنظیمات کاربر) · `shadow-talk` / `shadow-talk-sm` · `ease-talk` / `ease-spring`
+
+### فرمت کد
+
+```bash
+npm run format        # Prettier + مرتب‌سازی خودکار کلاس‌های تیلویند
+npm run format:check
+```
+
+## مستندات
+
+- [`docs/ASATALK.md`](docs/ASATALK.md) — راهنمای کامل محصول
+- [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — دیزاین سیستم
+- [`docs/brand/BRAND_BOOK.md`](docs/brand/BRAND_BOOK.md) — برندبوک خانوادهٔ آسا

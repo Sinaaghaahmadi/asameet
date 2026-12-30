@@ -1,20 +1,9 @@
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 
-/**
- * Server-side bridge to the Asameet database (Supabase Postgres).
- *
- * All data access goes through `public.api_*` SECURITY DEFINER functions,
- * which authenticate every call with an opaque session token; the anon key
- * below can do nothing except invoke them, which is why it is safe to keep
- * in the repository. Override via env only to point at a different project.
- */
-
-const SUPABASE_URL =
-  process.env.ASAMEET_SUPABASE_URL ?? "https://gqrmsybhjibhhfzfthfh.supabase.co";
-const SUPABASE_ANON_KEY =
-  process.env.ASAMEET_SUPABASE_ANON_KEY ??
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdxcm1zeWJoamliaGhmemZ0aGZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgxNTY0NjQsImV4cCI6MjEwMzczMjQ2NH0.GlO0xnos-Q7klm9O73DZpXn89POPssWF3a1svOL5Wqk";
+// Only the dedicated pilot database may receive application data.
+const SUPABASE_URL = process.env.ASATALK_SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.ASATALK_SUPABASE_ANON_KEY;
 
 export const SESSION_COOKIE = "asameet_session";
 /** Asatalk multi-account: every signed-in token, "|"-separated, httpOnly. */
@@ -26,29 +15,43 @@ const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // matches the DB session lifetime
 export class ApiError extends Error {
   constructor(
     public code: string,
-    public status: number
+    public status: number,
+    public publicMessage?: string,
   ) {
-    super(code);
+    super(publicMessage ?? code);
   }
 }
 
 const ERROR_STATUS: Record<string, number> = {
   unauthorized: 401,
   invalid_credentials: 401,
+  invalid_code: 401,
   suspended: 403,
   forbidden: 403,
+  invite_required: 403,
   not_found: 404,
   username_taken: 409,
   meeting_full: 409,
+  already_transferred: 409,
   too_many_attempts: 429,
+  resend_cooldown: 429,
+  token_expired: 410,
   weak_password: 400,
   invalid_username: 400,
   invalid_display_name: 400,
   bad_request: 400,
+  delivery_unavailable: 503,
+  pilot_unavailable: 503,
 };
 
 /** Call a database RPC; throws ApiError with a stable code on failure. */
-export async function rpc<T>(fn: string, params: Record<string, unknown>): Promise<T> {
+export async function rpc<T>(
+  fn: string,
+  params: Record<string, unknown>,
+): Promise<T> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new ApiError("pilot_unavailable", 503);
+  }
   let res: Response;
   try {
     res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
@@ -102,7 +105,8 @@ export function assertSameOrigin(req: NextRequest): void {
   if (!origin) return;
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
   try {
-    if (host && new URL(origin).host !== host) throw new ApiError("forbidden", 403);
+    if (host && new URL(origin).host !== host)
+      throw new ApiError("forbidden", 403);
   } catch (e) {
     if (e instanceof ApiError) throw e;
     throw new ApiError("forbidden", 403); // unparsable Origin
@@ -114,7 +118,9 @@ export function attachSession(res: NextResponse, token: string): NextResponse {
     httpOnly: true,
     sameSite: "lax",
     // Self-hosted plain-HTTP (no TLS yet) can opt out; never do this on a public host.
-    secure: process.env.NODE_ENV === "production" && process.env.ASAMEET_INSECURE_COOKIE !== "1",
+    secure:
+      process.env.NODE_ENV === "production" &&
+      process.env.ASAMEET_INSECURE_COOKIE !== "1",
     path: "/",
     maxAge: SESSION_MAX_AGE,
   });
@@ -136,12 +142,17 @@ export async function accountTokens(): Promise<string[]> {
   return Array.from(new Set(list)).slice(0, MAX_ACCOUNTS);
 }
 
-export function attachAccounts(res: NextResponse, tokens: string[]): NextResponse {
+export function attachAccounts(
+  res: NextResponse,
+  tokens: string[],
+): NextResponse {
   const value = tokens.slice(0, MAX_ACCOUNTS).join("|");
   res.cookies.set(ACCOUNTS_COOKIE, value, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production" && process.env.ASAMEET_INSECURE_COOKIE !== "1",
+    secure:
+      process.env.NODE_ENV === "production" &&
+      process.env.ASAMEET_INSECURE_COOKIE !== "1",
     path: "/",
     maxAge: value ? SESSION_MAX_AGE : 0,
   });
@@ -155,8 +166,13 @@ export function userAgentOf(req: NextRequest): string {
 
 export function errorResponse(e: unknown): NextResponse {
   if (e instanceof ApiError) {
-    return NextResponse.json({ error: e.code }, { status: e.status });
+    return NextResponse.json(
+      e.publicMessage
+        ? { error: e.code, message: e.publicMessage }
+        : { error: e.code },
+      { status: e.status },
+    );
   }
-  console.error("api route failure:", e);
+  console.error("api route failure");
   return NextResponse.json({ error: "server_error" }, { status: 500 });
 }
