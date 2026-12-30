@@ -67,6 +67,21 @@ function summaryMeetingId(m: PilotChannelMessage): string | null {
   return typeof mid === "string" && mid ? mid : null;
 }
 
+/** System events (meeting started/ended, channel created) render as small centered lines, not chat bubbles. */
+function systemLineText(m: PilotChannelMessage, isFa: boolean): string {
+  const body = m.body || "";
+  if (isFa) return body;
+  const kind = typeof m.metadata?.kind === "string" ? m.metadata.kind : "";
+  const name = m.senderName || "Someone";
+  if (kind === "meeting_started" || /جلسه را شروع کرد/.test(body))
+    return `${name} started the meeting.`;
+  if (kind === "meeting_ended" || /جلسه را پایان داد/.test(body))
+    return `${name} ended the meeting.`;
+  const created = body.match(/کانال «(.+)» را ساخت/);
+  if (created) return `${name} created the channel “${created[1]}”.`;
+  return body;
+}
+
 /** One summary card per meeting: drop repeated summary-card messages for the same meeting. */
 function dedupeSummaryCards(list: PilotChannelMessage[]): PilotChannelMessage[] {
   const seen = new Set<string>();
@@ -1227,6 +1242,30 @@ export function PilotWorkspace({
                   const mid = summaryMeetingId(m);
                   const mem = mid ? memories[mid] : null;
                   const isMine = m.senderId === user.id;
+                  if (m.messageType === "system") {
+                    return (
+                      <div
+                        key={m.id}
+                        className="asa4-msg-enter flex justify-center py-0.5"
+                        data-testid="channel-message-item"
+                        data-system-line="true"
+                      >
+                        <span
+                          className="asa4-system-line inline-flex max-w-[90%] items-center gap-1.5 rounded-full border border-[#EADFD2] bg-[#FBF6EF] px-3 py-1 text-center text-[11px] leading-relaxed text-[#6E7A7B]"
+                          role="note"
+                        >
+                          <bdi>{systemLineText(m, isFa)}</bdi>
+                          <span aria-hidden="true" className="opacity-60">·</span>
+                          <span className="asa4-mono text-[10px] opacity-70">
+                            {new Date(m.createdAt).toLocaleTimeString(isFa ? "fa-IR" : "en-US", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        </span>
+                      </div>
+                    );
+                  }
                   return (
                     <div
                       key={m.id}
